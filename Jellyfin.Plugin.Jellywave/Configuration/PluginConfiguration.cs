@@ -140,6 +140,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool CoverArtEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a plain stream's item shows the cover art the stream names in
+    /// <c>StreamUrl</c>. Off by default: the server then fetches an address the station chooses.
+    /// </summary>
+    public bool PlainCoverArtEnabled { get; set; }
+
+    /// <summary>
     /// Gets or sets the now-playing poll interval in seconds. Read through <see cref="EffectivePollSeconds"/>.
     /// </summary>
     public int NowPlayingPollSeconds { get; set; }

@@ -268,6 +268,16 @@ public sealed class StationLogos
         }
     }
 
+    /// <summary>Forgets the applied logo, so the next reconcile saves it again: something else was saved over it.</summary>
+    /// <param name="stationId">The station id.</param>
+    public void Forget(string stationId)
+    {
+        lock (_gate)
+        {
+            _applied.Remove(stationId);
+        }
+    }
+
     /// <summary>
     /// Drops what is remembered about stations that are no longer listed plain streams (applied logos, warning streaks), so
     /// a station that comes back, or changes kind and back, decides its image afresh.

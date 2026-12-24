@@ -89,6 +89,8 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     private readonly NowPlayingState _state;
     private readonly LiveItemArtwork _artwork;
     private readonly StationLogos _logos;
+    private readonly StationTitles? _titles;
+    private readonly StreamCovers? _covers;
     private readonly LiveItemFinder _finder;
     private readonly PollerHealth _health;
     private readonly ScheduleCache _schedule;
@@ -126,6 +128,8 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// <param name="applicationHost">The application host, for startup completion.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="demand">Which SUB/WAVE stations someone needs now (card L14).</param>
+    /// <param name="titles">The plain streams' sampled titles.</param>
+    /// <param name="covers">The plain streams' track covers.</param>
     public NowPlayingService(
         StationClient stationClient,
         NowPlayingState state,
@@ -137,8 +141,10 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         ILibraryManager libraryManager,
         IServerApplicationHost applicationHost,
         ILogger<NowPlayingService> logger,
-        StationDemand demand)
-        : this(stationClient, state, artwork, logos, finder, health, schedule, libraryManager, applicationHost, logger, () => Plugin.Instance?.Configuration, TimeProvider.System, demand)
+        StationDemand demand,
+        StationTitles titles,
+        StreamCovers covers)
+        : this(stationClient, state, artwork, logos, finder, health, schedule, libraryManager, applicationHost, logger, () => Plugin.Instance?.Configuration, TimeProvider.System, demand, titles, covers)
     {
     }
 
@@ -223,6 +229,8 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// <param name="configuration">Returns the current configuration, or null when the plugin is not ready.</param>
     /// <param name="clock">The clock.</param>
     /// <param name="demand">Which SUB/WAVE stations someone needs now.</param>
+    /// <param name="titles">The plain streams' sampled titles.</param>
+    /// <param name="covers">The plain streams' track covers.</param>
     internal NowPlayingService(
         StationClient stationClient,
         NowPlayingState state,
@@ -236,8 +244,12 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         ILogger<NowPlayingService> logger,
         Func<PluginConfiguration?> configuration,
         TimeProvider clock,
-        StationDemand demand)
+        StationDemand demand,
+        StationTitles? titles = null,
+        StreamCovers? covers = null)
     {
+        _titles = titles;
+        _covers = covers;
         _clock = clock;
         _demand = demand;
         _stationClient = stationClient;
@@ -428,6 +440,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         }
 
         _logos.Retain(streamIds);
+        _covers?.Retain(streamIds);
         _saveErrors.Retain(sources.Select(s => s.Station.Id).ToHashSet(StringComparer.Ordinal));
     }
 
@@ -920,8 +933,22 @@ public sealed class NowPlayingService : IHostedService, IDisposable
             return;
         }
 
-        var logo = await _logos.PrepareAsync(station, existing.HasImage(ImageType.Primary), cancellationToken).ConfigureAwait(false);
-        var item = logo is null ? existing : _finder.FindLiveItem(channel, station.Id);
+        // A track cover the stream names stands in for the logo; without one the logo comes back.
+        var config = _configuration();
+        var coverUrl = config is { PlainCoverArtEnabled: true, NowPlayingEnabled: true } ? _titles?.CoverUrl(station.Id) : null;
+        var cover = _covers is null ? null : await _covers.PrepareAsync(station.Id, coverUrl, existing.HasImage(ImageType.Primary), cancellationToken).ConfigureAwait(false);
+        PreparedLogo? logo = null;
+        if (cover is null)
+        {
+            _covers?.Forget(station.Id);
+            logo = await _logos.PrepareAsync(station, existing.HasImage(ImageType.Primary), cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            _logos.Forget(station.Id);
+        }
+
+        var item = logo is null && cover?.Image is null ? existing : _finder.FindLiveItem(channel, station.Id);
         if (item is null)
         {
             return;
@@ -937,6 +964,25 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         {
             item.Overview = overview;
             updateType |= ItemUpdateType.MetadataEdit;
+        }
+
+        if (cover is not null)
+        {
+            try
+            {
+                if (await _covers!.ApplyAsync(item, cover, cancellationToken).ConfigureAwait(false))
+                {
+                    updateType |= ItemUpdateType.ImageUpdate;
+                    _logger.LogInformation("Station {Name} item image updated: track cover", JellywaveChannel.StationName(station));
+                }
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not OperationCanceledException)
+            {
+                if (_saveErrors.Begin(station.Id, "cover"))
+                {
+                    _logger.LogError(ex, "Saving station {Name}'s track cover failed; the item keeps its current image", JellywaveChannel.StationName(station));
+                }
+            }
         }
 
         if (logo is not null)

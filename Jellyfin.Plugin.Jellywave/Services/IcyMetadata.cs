@@ -25,11 +25,20 @@ public static class IcyMetadata
     /// <summary>Largest metadata block: the length byte is at most 255.</summary>
     public const int MaxBlockBytes = byte.MaxValue * BlockUnit;
 
+    /// <summary>
+    /// Most audio bytes read while looking past a title that is only the station's own name (the <c>icy-name</c> header). Such
+    /// servers send the track within the connect burst, about 360 KB in; this leaves some room.
+    /// </summary>
+    public const int StationNameReadCap = 512 * 1024;
+
     /// <summary>Longest title kept, after cleaning (<see cref="StationText.Clean"/>); a longer one is cut with an ellipsis.</summary>
     public const int MaxTitleLength = 200;
 
     /// <summary>The field that carries the title, up to its opening quote. Matched ignoring case.</summary>
     private const string TitleField = "StreamTitle='";
+
+    /// <summary>The field that carries a link for the track; some servers put its cover art there.</summary>
+    private const string UrlField = "StreamUrl='";
 
     /// <summary>What ends a field's value: a quote and a semicolon.</summary>
     private const string FieldEnd = "';";
@@ -74,16 +83,23 @@ public static class IcyMetadata
     /// </summary>
     /// <param name="block">The metadata block, NUL padding included.</param>
     /// <returns>The title as sent; empty when the field is empty; null when the block has no <c>StreamTitle</c>.</returns>
-    public static string? StreamTitle(ReadOnlySpan<byte> block)
+    public static string? StreamTitle(ReadOnlySpan<byte> block) => Field(block, TitleField);
+
+    /// <summary>Gets the <c>StreamUrl</c> value from one metadata block, as sent.</summary>
+    /// <param name="block">The metadata block, NUL padding included.</param>
+    /// <returns>The value; empty when the field is empty; null when the block has no <c>StreamUrl</c>.</returns>
+    public static string? StreamUrl(ReadOnlySpan<byte> block) => Field(block, UrlField);
+
+    private static string? Field(ReadOnlySpan<byte> block, string field)
     {
         var text = Decode(block.TrimEnd((byte)0));
-        var start = text.IndexOf(TitleField, StringComparison.OrdinalIgnoreCase);
+        var start = text.IndexOf(field, StringComparison.OrdinalIgnoreCase);
         if (start < 0)
         {
             return null;
         }
 
-        start += TitleField.Length;
+        start += field.Length;
         for (var end = text.IndexOf(FieldEnd, start, StringComparison.Ordinal); end >= 0; end = text.IndexOf(FieldEnd, end + 1, StringComparison.Ordinal))
         {
             if (IsFieldBoundary(text, end + FieldEnd.Length))

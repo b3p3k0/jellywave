@@ -22,6 +22,7 @@
     var FEED_FORBIDDEN_RETRY_MS = 300000;
     /* The station list is read again at most this often while the page shows or a station plays. */
     var STATIONS_REFRESH_MS = 60000;
+    var PLAIN_REFRESH_MS = 10000;   // while a plain stream plays, its item's image can change with each track
     var HTTP_FORBIDDEN = 403;
     /* 404: no channel entity yet, its name collides, or the station is no longer listed. Keeps the short retry. */
     var HTTP_NOT_FOUND = 404;
@@ -691,6 +692,26 @@
         } catch (e) { /* not supported here */ }
     }
 
+    function followsPlain() {
+        var station = playingStation();
+        return !!station && isPlain(station);
+    }
+
+    /* The playing bar keeps the image it copied at playback start; a plain stream's track cover changes the item's image,
+       so the thumbnail follows once the image differs from the one first seen. */
+    function refreshPlainCover() {
+        var station = playingStation();
+        if (!station || !isPlain(station) || !station.ImageTag) { return; }
+        if (state.playing.coverOf !== station.Id) { state.playing.coverOf = station.Id; state.playing.coverTag = station.ImageTag; return; }
+        if (state.playing.coverTag === station.ImageTag) { return; }
+        var img = document.querySelector('.nowPlayingBar .nowPlayingImage');
+        var url = imageUrl(station, 140);
+        if (img && url) {
+            img.style.backgroundImage = 'url("' + url + '")';
+            state.playing.coverTag = station.ImageTag;
+        }
+    }
+
     /* While a plain stream plays under its header and the server has its title (card L6): the bar's first line is
        "Artist – Title" (split at the first " - ", else the whole string), its second the station's name, and the media
        session the same; like a SUB/WAVE station's. No title (yet, any more, or none sent): the bar keeps what it shows. */
@@ -1098,7 +1119,8 @@
     function tick() {
         if (!checkSession()) { stopTimer(); return; }
         if (state.header && !document.body.contains(state.header)) { state.header = null; }
-        fetchStations(false);
+        fetchStations(followsPlain() && Date.now() - state.stationsAt >= PLAIN_REFRESH_MS);
+        refreshPlainCover();
         // Playback moved without an event this script saw: the header follows (a header built here ticks itself).
         if (ensureHeader(document)) { return; }
         // Another SUB/WAVE station playing than the header's (or no header): its own feed, without waiting for the header's.

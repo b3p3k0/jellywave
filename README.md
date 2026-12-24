@@ -256,6 +256,7 @@ and its defaults suit most servers.
 | Tile name | Live Radio | The name in My Media. See below before you change it |
 | Show what's playing | on | Now playing for SUB/WAVE stations, and reading titles from plain streams. Off, the server reads no stream and the station page shows no "Now:" line |
 | Show the current track's cover art on the item | on | Uses each track's cover as the station's picture |
+| Show cover art that plain streams send | off | Some streams send a picture link (`StreamUrl`) with each title. While someone plays one, the server downloads it (same rules as a logo: no redirect, sniffed, at most 4 MB) and uses it as the station's image; the logo returns when the stream names none. Needs "Show what's playing". The station chooses the link, so turn it on only for stations you trust. |
 | Update every (seconds) | 20 (5 to 300) | How often the server asks each SUB/WAVE station that someone needs |
 
 **"Now playing updates"** under Advanced says whether the updates run and how long the last one took:
@@ -419,11 +420,13 @@ Nothing is read just for this status.
   else the default text), never an old track. Pressing play or opening its station page asks it at
   once. Reload status on the plugin page asks each station once, at most once every 10 seconds.
 - **Plain streams** show their logo (or the Jellywave logo) and their notes as the description (a fixed
-  text when they have none). Their items are not polled.
+  text when they have none). Their items are not polled. With **Show cover art that plain streams send**
+  on, a played stream that names a picture shows it instead of the logo, one update interval behind the title.
 - **Titles for plain streams.** Most Icecast and Shoutcast streams send the current title inside the
   stream (`StreamTitle`, usually "Artist - Title"). While a Jellyfin user plays a plain stream, the
   server reads it every 15 seconds: it opens the stream, reads up to the first title (at most about
-  68 KB, at most 8 seconds) and closes it. **Each read is a short extra listener on the station**, which
+  68 KB, at most 8 seconds) and closes it. Some servers send only the station's own name first;
+  the server then reads on for the track, up to about 512 KB. **Each read is a short extra listener on the station**, which
   its listener count may show. Nobody playing the stream: nothing is read. The title is shown as the
   station sends it, on the station page only. It is not written to the item.
 - **Streams that send no titles:** HLS streams, streams without an `icy-metaint` header (some CDNs and
