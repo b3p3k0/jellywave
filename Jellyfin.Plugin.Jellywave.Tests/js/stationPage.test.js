@@ -1514,6 +1514,21 @@ scenario('L8 fix (J26): leaving the tile page while a plain header shows', async
   check(p.requests.length === count, 'L8 fix then the timer stops');
 });
 
+scenario('a plain stream\'s track cover: header and bar follow the item\'s image within 15 s', async () => {
+  const p = await open({ model: plainModel() });
+  await p.serve();
+  p.model.titles = { plain: { State: 'Title', Title: 'Artist - Title' } };
+  await p.play('item-plain');
+  await p.serve();
+  await p.advance(5000);
+  await p.serve();
+  check(!p.barImage.style.backgroundImage, 'cover: an unchanged image leaves the bar\'s own thumbnail');
+  p.model.stations = p.model.stations.map(s => (s.Id === 'plain' ? Object.assign({}, s, { ImageTag: 'cover1' }) : s));   // a new answer, as the server would send
+  for (let i = 0; i < 3; i++) { await p.advance(5000); await p.serve(); }
+  check(p.$('.jellywave-cover').style.backgroundImage === 'url("img/item-plain?tag=cover1&size=600")', 'cover: the header shows the new image (' + p.$('.jellywave-cover').style.backgroundImage + ')');
+  check(p.barImage.style.backgroundImage === 'url("img/item-plain?tag=cover1&size=140")', 'cover: the playing bar thumbnail too (' + p.barImage.style.backgroundImage + ')');
+});
+
 // ---------------------------------------------------------------- card L6: the "Now:" line for plain streams
 // The plain header asks GET Jellywave/Title for its stream and shows "Now: …": "Querying upstream…" from playback start,
 // "Delayed response: is the stream up?" after 30 s without a title or while the server's samples fail, "Not supplied by

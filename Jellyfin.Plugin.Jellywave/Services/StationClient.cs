@@ -280,6 +280,7 @@ public class StationClient
             var skip = new byte[Math.Min(metaInt, SkipChunkBytes)];
             var length = new byte[1];
             string? title = null;
+            string? coverUrl = null;
             long audioRead = 0;
             try
             {
@@ -296,7 +297,11 @@ public class StationClient
                     await stream.ReadExactlyAsync(length, budget.Token).ConfigureAwait(false);
                     var block = new byte[length[0] * IcyMetadata.BlockUnit];
                     await stream.ReadExactlyAsync(block, budget.Token).ConfigureAwait(false);
-                    title = IcyMetadata.StreamTitle(block) ?? title;
+                    if (IcyMetadata.StreamTitle(block) is { } heard)
+                    {
+                        title = heard;
+                        coverUrl = IcyMetadata.StreamUrl(block);
+                    }
                 }
                 while (IsOnlyStationName(title, stationName) && audioRead < IcyMetadata.StationNameReadCap);
             }
@@ -305,7 +310,7 @@ public class StationClient
                 // The stream ended or the budget ran out while looking past the station's name: the name is what it sent.
             }
 
-            return IcySample.Read(title);
+            return IcySample.Read(title, coverUrl);
         }
     }
 

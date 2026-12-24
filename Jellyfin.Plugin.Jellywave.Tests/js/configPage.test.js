@@ -162,6 +162,14 @@ scenario('table', async () => {
   check(p.$('channelStatus').style.display === 'none' && p.$('channelStatus').textContent === '', 'L13 no tile line while the tile is fine (was "Tile status: ✓ ok.")');
 });
 
+scenario('the plain stream cover setting is off unless saved on, and round-trips', async () => {
+  const p = await open();
+  check(!p.$('PlainCoverArtEnabled').checked, 'plain covers: unchecked without the setting');
+  p.$('PlainCoverArtEnabled').checked = true;
+  await p.save();
+  check(p.env.saved.PlainCoverArtEnabled === true, 'plain covers: saved');
+});
+
 scenario('reorder and remove', async () => {
   const p = await open();
   p.rowButton('↓', 0).click();

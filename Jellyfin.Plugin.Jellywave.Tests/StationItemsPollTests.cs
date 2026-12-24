@@ -128,8 +128,14 @@ public class StationItemsPollTests
                 Library.Manager,
                 null!,
                 Log,
-                () => Config);
+                () => Config,
+                TimeProvider.System,
+                StationDemand.EveryStation(),
+                Titles,
+                new StreamCovers(client, SaveImageAsync, NullLogger<StreamCovers>.Instance, TimeProvider.System));
         }
+
+        public StationTitles Titles { get; } = new();
 
         public FakeLibrary Library { get; } = FakeLibrary.Create();
 
@@ -247,6 +253,43 @@ public class StationItemsPollTests
 
         Assert.DoesNotContain("cdn.example/paradise.gif", server.Http.Seen);
     }
+
+    [Fact]
+    public async Task A_plain_stream_s_track_cover_replaces_its_logo_until_the_stream_names_none()
+    {
+        var server = new Server();
+        server.Config.PlainCoverArtEnabled = true;
+        server.Http.CoverArt.Add("img.example/1.jpg");
+
+        await server.PollAsync();
+        Assert.Equal(new[] { "image/gif" }, PlainSaves(server));
+
+        server.Titles.Record("plain", StationTitles.StateTitle, "A - B", DateTime.UtcNow, "https://img.example/1.jpg");
+        await server.PollAsync();
+        await server.PollAsync();
+        Assert.Equal(new[] { "image/gif", "image/jpeg" }, PlainSaves(server));
+
+        server.Titles.Record("plain", StationTitles.StateTitle, "News", DateTime.UtcNow, string.Empty);
+        await server.PollAsync();
+        Assert.Equal(new[] { "image/gif", "image/jpeg", "image/gif" }, PlainSaves(server));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task No_track_cover_is_asked_for_with_either_setting_off(bool covers, bool nowPlaying)
+    {
+        var server = new Server();
+        server.Config.PlainCoverArtEnabled = covers;
+        server.Config.NowPlayingEnabled = nowPlaying;
+        server.Titles.Record("plain", StationTitles.StateTitle, "A - B", DateTime.UtcNow, "https://img.example/1.jpg");
+
+        await server.PollAsync();
+
+        Assert.DoesNotContain("img.example/1.jpg", server.Http.Seen);
+    }
+
+    private static string[] PlainSaves(Server server) => server.Saved.Where(s => s.Item == "plain").Select(s => s.Mime).ToArray();
 
     [Fact]
     public async Task A_plain_stream_s_notes_become_its_overview_and_follow_an_edit()
