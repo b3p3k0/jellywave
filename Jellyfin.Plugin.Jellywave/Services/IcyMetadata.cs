@@ -25,6 +25,12 @@ public static class IcyMetadata
     /// <summary>Largest metadata block: the length byte is at most 255.</summary>
     public const int MaxBlockBytes = byte.MaxValue * BlockUnit;
 
+    /// <summary>
+    /// Most audio bytes read while looking past a title that is only the station's own name (the <c>icy-name</c> header). Such
+    /// servers send the track within the connect burst, about 360 KB in; this leaves some room.
+    /// </summary>
+    public const int StationNameReadCap = 512 * 1024;
+
     /// <summary>Longest title kept, after cleaning (<see cref="StationText.Clean"/>); a longer one is cut with an ellipsis.</summary>
     public const int MaxTitleLength = 200;
 

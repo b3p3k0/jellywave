@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -275,21 +276,42 @@ public class StationClient
         var stream = await response.Content.ReadAsStreamAsync(budget.Token).ConfigureAwait(false);
         await using (stream.ConfigureAwait(false))
         {
+            var stationName = HeaderValue(response, IcyNameHeader)?.Trim();
             var skip = new byte[Math.Min(metaInt, SkipChunkBytes)];
-            for (var left = metaInt; left > 0;)
+            var length = new byte[1];
+            string? title = null;
+            long audioRead = 0;
+            try
             {
-                var chunk = Math.Min(left, skip.Length);
-                await stream.ReadExactlyAsync(skip.AsMemory(0, chunk), budget.Token).ConfigureAwait(false);
-                left -= chunk;
+                do
+                {
+                    for (var left = metaInt; left > 0;)
+                    {
+                        var chunk = Math.Min(left, skip.Length);
+                        await stream.ReadExactlyAsync(skip.AsMemory(0, chunk), budget.Token).ConfigureAwait(false);
+                        left -= chunk;
+                    }
+
+                    audioRead += metaInt;
+                    await stream.ReadExactlyAsync(length, budget.Token).ConfigureAwait(false);
+                    var block = new byte[length[0] * IcyMetadata.BlockUnit];
+                    await stream.ReadExactlyAsync(block, budget.Token).ConfigureAwait(false);
+                    title = IcyMetadata.StreamTitle(block) ?? title;
+                }
+                while (IsOnlyStationName(title, stationName) && audioRead < IcyMetadata.StationNameReadCap);
+            }
+            catch (Exception ex) when (title is not null && !cancellationToken.IsCancellationRequested && ex is IOException or OperationCanceledException)
+            {
+                // The stream ended or the budget ran out while looking past the station's name: the name is what it sent.
             }
 
-            var length = new byte[1];
-            await stream.ReadExactlyAsync(length, budget.Token).ConfigureAwait(false);
-            var block = new byte[length[0] * IcyMetadata.BlockUnit];
-            await stream.ReadExactlyAsync(block, budget.Token).ConfigureAwait(false);
-            return IcySample.Read(IcyMetadata.StreamTitle(block));
+            return IcySample.Read(title);
         }
     }
+
+    // Whether a title is the placeholder some servers send first on every connection: the station's own name.
+    private static bool IsOnlyStationName(string? title, string? stationName)
+        => !string.IsNullOrEmpty(stationName) && string.Equals(title?.Trim(), stationName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Reads the like status of the track on air: <c>GET /api/like</c>.
