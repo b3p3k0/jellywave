@@ -643,20 +643,28 @@ stream's item shows that picture instead of its logo:
 - The title sample (see "Plain stream titles") also reads `StreamUrl` from the block whose title it keeps
   (`IcyMetadata.StreamUrl`), and `StationTitles` stores it with the title, in memory, per station id. It is never part
   of a response (`StationTitles.CoverUrl` is internal and off the S-b allow-list) and never logged.
+- A failed sample (`StateFailing`) keeps the last link, so one slow or broken read does not swap the image to the logo
+  and back; a sample that answers with no title or no link clears it.
 - On each poll, `StreamCovers.PrepareAsync` takes that link for a listed plain stream. It must pass the logo URL rule
   (`StationUrls.TryParseLogoUrl`); a refused or missing one means no cover, and the logo path runs as before
   (`StreamCovers.Forget` then `StationLogos.PrepareAsync`, so the logo is saved again over the last cover).
 - A link already applied to an item that still has a Primary image is not downloaded again. Otherwise
   `StationClient.GetStreamCoverAsync` downloads it with the logo bounds (no redirect, 8 s + 8 s, 4 MB, a declared type
   that is missing or `image/*`, bytes `ImageSniffer` accepts) and it is saved like a logo (`IProviderManager.SaveImage`,
-  `UpdateItemAsync(..., ImageUpdate)`). A link that gave no image is not asked for again for `FailedCoverRetry`
-  (30 minutes) per station; a save that fails is logged once per station and streak. Covers are not counted in the
-  logos' `MaxDownloadsPerPoll`; at most one cover download per played plain stream per poll.
+  `UpdateItemAsync(..., ImageUpdate)`). A link that gave no image, or whose save failed (`StreamCovers.SaveFailed`),
+  is not asked for again for `FailedCoverRetry` (30 minutes) per station; a save that fails is logged once per station
+  and streak, and a later good save ends the streak. One poll starts at most `StreamCovers.MaxDownloadsPerPoll` (2)
+  cover downloads, counted apart from the logos' two; over budget an item that has an image keeps it and the download
+  waits for a later poll, and one without gets the logo path.
 - **The address guard.** The station, not the admin, chooses this address, so the download uses a second named client,
   `StationClient.PublicOnlyHttpClientName`, registered like the station client (no redirect, no drain, the same
   User-Agent) plus `UseProxy = false` and `PublicAddresses.ConnectAsync` as its connect callback. The callback resolves
   the host itself (an IP literal as is), keeps only public addresses (`PublicAddresses.IsPublic`) and connects to the
-  first of those that answers, so the address checked is the one connected to. Refused: IPv4 0/8, 10/8, 100.64/10,
+  first of those that answers, so the address checked is the one connected to. It also refuses every network the
+  server's own interfaces are on (`PublicAddresses.LocalNetworks`: each address of an interface that is up, with its
+  prefix), because on an IPv6 LAN every device, the router included, has a global address; when the interfaces cannot
+  be read, nothing is allowed. Not covered: the server's own public IPv4 address behind NAT (hairpin) and other
+  publicly addressed subnets of the same site. Also refused: IPv4 0/8, 10/8, 100.64/10,
   127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24 and
   224/4 and up; IPv6 everything outside 2000::/3, plus Teredo 2001::/32 and documentation 2001:db8::/32. IPv4-mapped,
   NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses are judged by their IPv4 address. A host with no public address
@@ -669,9 +677,15 @@ stream's item shows that picture instead of its logo:
 - The cover follows the title by one poll interval (25 to 45 s with the defaults). When nobody plays the stream, its
   title entry, and with it the link, is dropped after three sample intervals and the logo comes back. What
   `StreamCovers` remembers is dropped for every id that is not a listed plain stream.
-- The station page (`ui.js`): while a plain stream plays, the station list is read again every 10 s
-  (`PLAIN_REFRESH_MS`) instead of every 60 s, and the playing bar's thumbnail is replaced when the item's image tag
-  differs from the one seen at playback start (jellyfin-web keeps the image it copied when playback began).
+- The station page (`ui.js`): while its timer runs for a playing plain stream (the stream's header is shown, or the
+  bar follows the stream's title after the header left, `barFollowsPlain`), the station list is read again every 10 s
+  (`PLAIN_REFRESH_MS`) instead of every 60 s, whether or not covers are on, and the playing bar's thumbnail is
+  replaced when the item's image tag differs from the one seen at playback start (jellyfin-web keeps the image it
+  copied when playback began). A plain stream started elsewhere (Home, a library) without its station page keeps the
+  thumbnail it started with; its item image still changes everywhere else.
+- Known nits left open: while a cover shows, the admin Health reports the station's logo as waiting for its download
+  (`StationLogos.Forget` cleared its applied state); a station that keeps one link and changes the picture behind it
+  (`nowplaying.jpg`) is not downloaded again until the link changes.
 
 ## Who can see the channel
 

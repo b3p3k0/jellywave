@@ -110,14 +110,67 @@ public sealed class PublicAddressGuardTests : IDisposable
     {
         var resolved = new[] { "10.0.0.5", "8.8.4.4", "::1", "2606:4700::1", "1.1.1.1" }.Select(IPAddress.Parse);
 
-        var allowed = PublicAddresses.Allowed(resolved);
+        var allowed = PublicAddresses.Allowed(resolved, Array.Empty<IPNetwork>());
 
         Assert.Equal(new[] { "8.8.4.4", "2606:4700::1", "1.1.1.1" }, allowed.Select(a => a.ToString()));
     }
 
     [Theory]
+    [InlineData("2a00:1450:4001:80b::1", 64, "2a00:1450:4001:80b::")]
+    [InlineData("192.168.1.20", 24, "192.168.1.0")]
+    [InlineData("8.8.8.8", 20, "8.8.0.0")]
+    [InlineData("::ffff:8.8.8.8", 24, "8.8.8.0")]
+    public void A_network_is_its_interface_address_without_the_host_bits(string address, int prefix, string expected)
+    {
+        var network = PublicAddresses.Network(IPAddress.Parse(address), prefix);
+
+        Assert.Equal(IPAddress.Parse(expected), network.BaseAddress);
+        Assert.Equal(prefix, network.PrefixLength);
+    }
+
+    [Fact]
+    public void Addresses_on_the_servers_own_networks_are_refused_even_when_public()
+    {
+        // An IPv6 LAN: every device, the router included, has a global address in the server's /64. A server with a
+        // public IPv4 address on an interface: its neighbours are public too.
+        var local = new[]
+        {
+            PublicAddresses.Network(IPAddress.Parse("2a00:1450:4001:80b::42"), 64),
+            PublicAddresses.Network(IPAddress.Parse("8.8.8.42"), 24)
+        };
+        var resolved = new[] { "2a00:1450:4001:80b::1", "8.8.8.8", "::ffff:8.8.8.9", "2a00:1450:4001:80c::1", "8.8.9.8" }
+            .Select(IPAddress.Parse);
+
+        var allowed = PublicAddresses.Allowed(resolved, local);
+
+        Assert.Equal(new[] { "2a00:1450:4001:80c::1", "8.8.9.8" }, allowed.Select(a => a.ToString()));
+    }
+
+    [Fact]
+    public void The_local_networks_include_loopback()
+        => Assert.Contains(PublicAddresses.LocalNetworks(), n => n.Contains(IPAddress.Loopback));
+
+    [Fact]
+    public void The_registered_cover_handler_uses_the_guard_no_proxy_and_no_redirect()
+    {
+        var services = new ServiceCollection();
+        new PluginServiceRegistrator().RegisterServices(services, null!);
+        var factory = services.BuildServiceProvider().GetRequiredService<IHttpMessageHandlerFactory>();
+
+        var guarded = Primary(factory.CreateHandler(StationClient.PublicOnlyHttpClientName));
+        var station = Primary(factory.CreateHandler(StationClient.HttpClientName));
+
+        Assert.False(guarded.UseProxy);
+        Assert.False(guarded.AllowAutoRedirect);
+        Assert.Equal(0, guarded.MaxResponseDrainSize);
+        Assert.NotNull(guarded.ConnectCallback);
+        Assert.Null(station.ConnectCallback);   // the admin's addresses (logos, stations) keep the plain client
+    }
+
+    [Theory]
     [InlineData("127.0.0.1")]
     [InlineData("localhost")]
+    [InlineData("[::1]")]
     [InlineData("[::ffff:127.0.0.1]")]
     public async Task The_registered_cover_client_refuses_a_loopback_host_without_connecting(string host)
     {
@@ -158,6 +211,16 @@ public sealed class PublicAddressGuardTests : IDisposable
         var services = new ServiceCollection();
         new PluginServiceRegistrator().RegisterServices(services, null!);   // the application host is not used
         return new StationClient(services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>());
+    }
+
+    private static SocketsHttpHandler Primary(HttpMessageHandler handler)
+    {
+        while (handler is DelegatingHandler delegating)
+        {
+            handler = delegating.InnerHandler!;
+        }
+
+        return Assert.IsType<SocketsHttpHandler>(handler);
     }
 
     private static string Messages(Exception ex)

@@ -92,6 +92,61 @@ public class StreamCoversTests
         }
     }
 
+    [Fact]
+    public async Task Over_the_poll_budget_a_cover_waits_and_the_item_keeps_its_image()
+    {
+        var h = new Harness();
+        var urls = new[] { "https://img.example/a.jpg", "https://img.example/b.jpg", "https://img.example/c.jpg" };
+        h.Server.Images.UnionWith(urls);
+        h.Covers.BeginPoll();
+
+        var first = await h.Covers.PrepareAsync("a", urls[0], true, CancellationToken.None);
+        var second = await h.Covers.PrepareAsync("b", urls[1], true, CancellationToken.None);
+        var overWithImage = await h.Covers.PrepareAsync("c", urls[2], true, CancellationToken.None);
+        var overWithoutImage = await h.Covers.PrepareAsync("c", urls[2], false, CancellationToken.None);
+
+        Assert.Equal(StreamCovers.MaxDownloadsPerPoll, h.Server.Seen.Count);
+        Assert.NotNull(first?.Image);
+        Assert.NotNull(second?.Image);
+        Assert.NotNull(overWithImage);
+        Assert.Null(overWithImage!.Image);   // keeps what the item shows
+        Assert.Null(overWithoutImage);      // the logo path
+
+        h.Covers.BeginPoll();
+        Assert.NotNull((await h.Covers.PrepareAsync("c", urls[2], true, CancellationToken.None))?.Image);
+    }
+
+    [Fact]
+    public async Task A_cover_whose_save_failed_waits_before_it_is_downloaded_again()
+    {
+        var h = new Harness();
+        h.Covers.BeginPoll();
+        var prepared = await h.Covers.PrepareAsync("plain", Cover, false, CancellationToken.None);
+        h.Covers.SaveFailed(prepared!);
+
+        h.Covers.BeginPoll();
+        Assert.Null(await h.Covers.PrepareAsync("plain", Cover, false, CancellationToken.None));
+        Assert.Single(h.Server.Seen);
+
+        h.Clock.Now += StreamCovers.FailedCoverRetry + TimeSpan.FromSeconds(1);
+        Assert.NotNull((await h.Covers.PrepareAsync("plain", Cover, false, CancellationToken.None))?.Image);
+        Assert.Equal(2, h.Server.Seen.Count);
+    }
+
+    [Fact]
+    public void A_failed_sample_keeps_the_last_cover_address()
+    {
+        var titles = new StationTitles();
+        var now = new DateTime(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc);
+
+        titles.Record("plain", StationTitles.StateTitle, "A - B", now, Cover);
+        titles.Record("plain", StationTitles.StateFailing, null, now.AddSeconds(15));
+        Assert.Equal(Cover, titles.CoverUrl("plain"));
+
+        titles.Record("plain", StationTitles.StateNoTitles, null, now.AddSeconds(30));
+        Assert.Null(titles.CoverUrl("plain"));
+    }
+
     [Theory]
     [InlineData("StreamTitle='A - B';StreamUrl='https://img.example/c.jpg?a=1&b=2';", "https://img.example/c.jpg?a=1&b=2")]
     [InlineData("StreamTitle='A - B';StreamUrl='';", "")]

@@ -20,6 +20,12 @@ namespace Jellyfin.Plugin.Jellywave.Services;
 /// </summary>
 public sealed class StreamCovers
 {
+    /// <summary>
+    /// Most cover downloads one poll starts (<see cref="BeginPoll"/>), as for logos: a station that names a new address
+    /// with every title cannot hold up the poll's writes for more than this many downloads (8 s + 8 s each).
+    /// </summary>
+    public const int MaxDownloadsPerPoll = 2;
+
     /// <summary>How long a URL that gave no image is not asked for again.</summary>
     public static readonly TimeSpan FailedCoverRetry = TimeSpan.FromMinutes(30);
 
@@ -30,6 +36,7 @@ public sealed class StreamCovers
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _applied = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Url, DateTimeOffset Until)> _failed = new(StringComparer.Ordinal);
+    private int _downloadsLeft = MaxDownloadsPerPoll;
 
     /// <summary>Initializes a new instance of the <see cref="StreamCovers"/> class. DI resolves this constructor.</summary>
     /// <param name="stationClient">The station client.</param>
@@ -48,7 +55,19 @@ public sealed class StreamCovers
         _clock = clock;
     }
 
-    /// <summary>Downloads the cover unless the item already shows it.</summary>
+    /// <summary>Starts a poll: up to <see cref="MaxDownloadsPerPoll"/> cover downloads may follow.</summary>
+    public void BeginPoll()
+    {
+        lock (_gate)
+        {
+            _downloadsLeft = MaxDownloadsPerPoll;
+        }
+    }
+
+    /// <summary>
+    /// Downloads the cover unless the item already shows it. Over the poll's budget the download waits for a later poll:
+    /// an item with an image keeps it meanwhile (a cover with no image), one without gets the logo path (null).
+    /// </summary>
     /// <param name="stationId">The station id.</param>
     /// <param name="coverUrl">The URL the stream named, or null.</param>
     /// <param name="itemHasImage">Whether the item has a Primary image.</param>
@@ -74,6 +93,13 @@ public sealed class StreamCovers
             {
                 return null;
             }
+
+            if (_downloadsLeft <= 0)
+            {
+                return itemHasImage ? new PreparedCover(stationId, wanted, null) : null;
+            }
+
+            _downloadsLeft--;
         }
 
         StationImage? image;
@@ -124,6 +150,20 @@ public sealed class StreamCovers
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Records that saving a downloaded cover failed (metadata folder not writable, disk full): its address waits
+    /// <see cref="FailedCoverRetry"/> like one that gave no image, instead of being downloaded again every poll.
+    /// </summary>
+    /// <param name="prepared">The cover whose save failed.</param>
+    public void SaveFailed(PreparedCover prepared)
+    {
+        ArgumentNullException.ThrowIfNull(prepared);
+        lock (_gate)
+        {
+            _failed[prepared.StationId] = (prepared.Url, _clock.GetUtcNow() + FailedCoverRetry);
+        }
     }
 
     /// <summary>Forgets what is applied: the item shows something else now.</summary>

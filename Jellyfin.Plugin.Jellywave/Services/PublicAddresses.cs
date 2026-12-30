@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,7 +17,8 @@ namespace Jellyfin.Plugin.Jellywave.Services;
 /// addresses and connects to one of those, so the address checked is the address connected to (a DNS answer cannot
 /// change in between). Loopback, private, shared (CGNAT), link-local (cloud metadata), documentation, benchmark,
 /// multicast and reserved ranges are refused, for IPv4 and IPv6 alike; an IPv6 address that carries an IPv4 one
-/// (mapped, NAT64, 6to4) is judged by that IPv4 address.
+/// (mapped, NAT64, 6to4) is judged by that IPv4 address. So are the networks the server itself is on (each interface
+/// address with its prefix): on an IPv6 LAN every device has a global address, which the range check alone would pass.
 /// </summary>
 public static class PublicAddresses
 {
@@ -37,7 +39,7 @@ public static class PublicAddresses
         var resolved = IPAddress.TryParse(endPoint.Host, out var literal)
             ? new[] { literal }
             : await Dns.GetHostAddressesAsync(endPoint.Host, cancellationToken).ConfigureAwait(false);
-        var allowed = Allowed(resolved);
+        var allowed = Allowed(resolved, LocalNetworks());
         if (allowed.Count == 0)
         {
             throw new HttpRequestException(RefusedMessage);
@@ -67,13 +69,58 @@ public static class PublicAddresses
         throw new HttpRequestException(last!.Message, last);
     }
 
-    /// <summary>The public addresses among those a host resolved to, in their order.</summary>
+    /// <summary>
+    /// The public addresses among those a host resolved to, in their order, leaving out any on the server's own networks.
+    /// </summary>
     /// <param name="addresses">The resolved addresses.</param>
-    /// <returns>The public ones.</returns>
-    public static IReadOnlyList<IPAddress> Allowed(IEnumerable<IPAddress> addresses)
+    /// <param name="localNetworks">The networks the server is on (<see cref="LocalNetworks"/>).</param>
+    /// <returns>The allowed ones.</returns>
+    public static IReadOnlyList<IPAddress> Allowed(IEnumerable<IPAddress> addresses, IReadOnlyCollection<IPNetwork> localNetworks)
     {
         ArgumentNullException.ThrowIfNull(addresses);
-        return addresses.Where(IsPublic).ToList();
+        ArgumentNullException.ThrowIfNull(localNetworks);
+        return addresses
+            .Where(a => IsPublic(a) && !localNetworks.Any(n => n.Contains(a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a)))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The networks the server is on: every address of an interface that is up, with its prefix. When the interfaces
+    /// cannot be read, nothing is allowed (the cover is refused, not fetched blind).
+    /// </summary>
+    /// <returns>The networks.</returns>
+    /// <exception cref="HttpRequestException">The interfaces could not be read.</exception>
+    public static IReadOnlyCollection<IPNetwork> LocalNetworks()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(i => i.OperationalStatus == OperationalStatus.Up)
+                .SelectMany(i => i.GetIPProperties().UnicastAddresses)
+                .Select(u => Network(u.Address, u.PrefixLength))
+                .ToList();
+        }
+        catch (NetworkInformationException ex)
+        {
+            throw new HttpRequestException(RefusedMessage, ex);
+        }
+    }
+
+    /// <summary>The network an interface address is on: the address with its host bits cleared.</summary>
+    /// <param name="address">The interface address.</param>
+    /// <param name="prefixLength">Its prefix length.</param>
+    /// <returns>The network.</returns>
+    public static IPNetwork Network(IPAddress address, int prefixLength)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        var bytes = (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).GetAddressBytes();
+        var prefix = Math.Clamp(prefixLength, 0, bytes.Length * 8);
+        for (var bit = prefix; bit < bytes.Length * 8; bit++)
+        {
+            bytes[bit / 8] &= (byte)~(0x80 >> (bit % 8));
+        }
+
+        return new IPNetwork(new IPAddress(bytes), prefix);
     }
 
     /// <summary>Whether an address is a public internet address.</summary>

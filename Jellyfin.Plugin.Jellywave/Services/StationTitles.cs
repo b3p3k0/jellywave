@@ -146,7 +146,14 @@ public sealed class StationTitles
             var entry = EntryOf(stationId, nowUtc);
             entry.State = state;
             entry.Title = state == StateTitle ? title : null;
-            entry.CoverUrl = state == StateTitle ? coverUrl : null;
+            // A failed sample keeps the last cover address, so one slow or broken read does not swap the item's image to the
+            // logo and back.
+            entry.CoverUrl = state switch
+            {
+                StateTitle => coverUrl,
+                StateFailing => entry.CoverUrl,
+                _ => null
+            };
             if (state is StateTitle or StateNoTitles)
             {
                 entry.LastGoodUtc = nowUtc;

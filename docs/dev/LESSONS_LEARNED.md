@@ -531,3 +531,11 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - A guard needs a test that fails without it. Making `IsPublic` answer true failed the range tests and all three
   real-socket refusal tests; a control test (the logo client reaches the same loopback listener) shows the listener
   itself works.
+- (review round) "Public" is not "not mine": on an IPv6 LAN every device has a global address, so a range check passes
+  the router and the server itself. Refuse the server's own networks too, and write down what is still open (its NAT
+  public address, other subnets) instead of claiming "never your network".
+- (review round) Copying a feature's happy path from its neighbour (logos) is not enough; copy its limits too. The
+  covers had the logo rules but not the per-poll budget or the save-failure cache, so a broken metadata folder meant a
+  4 MB download every poll and a station could stall the poll's writes with a new address per title.
+- (review round) A state that clears on failure makes the image flap: one slow title read swapped the cover for the logo
+  and back, two downloads and two saves per hiccup. Keep the last good value through a failure.

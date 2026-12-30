@@ -839,6 +839,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         }
 
         _logos.BeginPoll();
+        _covers?.BeginPoll();
         foreach (var source in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -975,9 +976,13 @@ public sealed class NowPlayingService : IHostedService, IDisposable
                     updateType |= ItemUpdateType.ImageUpdate;
                     _logger.LogInformation("Station {Name} item image updated: track cover", JellywaveChannel.StationName(station));
                 }
+
+                EndSaveErrors(station);
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not OperationCanceledException)
             {
+                // As for logos: the address waits instead of being downloaded again every poll.
+                _covers!.SaveFailed(cover);
                 if (_saveErrors.Begin(station.Id, "cover"))
                 {
                     _logger.LogError(ex, "Saving station {Name}'s track cover failed; the item keeps its current image", JellywaveChannel.StationName(station));
