@@ -85,7 +85,8 @@ public static class PublicAddresses
     }
 
     /// <summary>
-    /// The networks the server is on: every address of an interface that is up, with its prefix. When the interfaces
+    /// The networks the server is on: every address of an interface that is not down (Linux reports some tunnels as
+    /// unknown), with its prefix. When the interfaces
     /// cannot be read, nothing is allowed (the cover is refused, not fetched blind).
     /// </summary>
     /// <returns>The networks.</returns>
@@ -95,7 +96,7 @@ public static class PublicAddresses
         try
         {
             return NetworkInterface.GetAllNetworkInterfaces()
-                .Where(i => i.OperationalStatus == OperationalStatus.Up)
+                .Where(i => i.OperationalStatus != OperationalStatus.Down)
                 .SelectMany(i => i.GetIPProperties().UnicastAddresses)
                 .Select(u => Network(u.Address, u.PrefixLength))
                 .ToList();

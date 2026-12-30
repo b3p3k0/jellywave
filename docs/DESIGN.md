@@ -661,10 +661,12 @@ stream's item shows that picture instead of its logo:
   User-Agent) plus `UseProxy = false` and `PublicAddresses.ConnectAsync` as its connect callback. The callback resolves
   the host itself (an IP literal as is), keeps only public addresses (`PublicAddresses.IsPublic`) and connects to the
   first of those that answers, so the address checked is the one connected to. It also refuses every network the
-  server's own interfaces are on (`PublicAddresses.LocalNetworks`: each address of an interface that is up, with its
-  prefix), because on an IPv6 LAN every device, the router included, has a global address; when the interfaces cannot
-  be read, nothing is allowed. Not covered: the server's own public IPv4 address behind NAT (hairpin) and other
-  publicly addressed subnets of the same site. Also refused: IPv4 0/8, 10/8, 100.64/10,
+  server's own interfaces are on (`PublicAddresses.LocalNetworks`: each address of an interface that is not down, with
+  its prefix), because on an IPv6 LAN every device, the router included, has a global address; when the interfaces cannot
+  be read, nothing is allowed. Not covered: the server's own public IPv4 address behind NAT (hairpin), other
+  publicly addressed subnets of the same site, and a LAN prefix the interface does not report: DHCPv6 setups often
+  give the server a /128 with the /64 only as a route (then the server's own address is refused, the router's is not),
+  and in a Docker bridge container the host's interfaces are not visible at all. Also refused: IPv4 0/8, 10/8, 100.64/10,
   127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24 and
   224/4 and up; IPv6 everything outside 2000::/3, plus Teredo 2001::/32 and documentation 2001:db8::/32. IPv4-mapped,
   NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses are judged by their IPv4 address. A host with no public address
