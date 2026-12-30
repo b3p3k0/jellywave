@@ -423,7 +423,8 @@ Nothing is read just for this status.
 - **Titles for plain streams.** Most Icecast and Shoutcast streams send the current title inside the
   stream (`StreamTitle`, usually "Artist - Title"). While a Jellyfin user plays a plain stream, the
   server reads it every 15 seconds: it opens the stream, reads up to the first title (at most about
-  68 KB, at most 8 seconds) and closes it. **Each read is a short extra listener on the station**, which
+  68 KB, at most 8 seconds) and closes it. Some servers send only the station's own name first;
+  the server then reads on for the track, up to about 512 KB. **Each read is a short extra listener on the station**, which
   its listener count may show. Nobody playing the stream: nothing is read. The title is shown as the
   station sends it, on the station page only. It is not written to the item.
 - **Streams that send no titles:** HLS streams, streams without an `icy-metaint` header (some CDNs and
