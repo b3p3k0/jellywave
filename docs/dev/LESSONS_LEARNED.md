@@ -517,3 +517,17 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - Check the installed build before reading a retest. One retest ran on the old build, because the deploy had not
   happened. `md5sum` on the host caught it; without that, a correct fix would have looked wrong and sent the search
   the wrong way. Make the checksum a step in the checklist, before the device steps.
+
+## PR #13 follow-up: address guard for stream covers (2026-12-30)
+
+- Who chooses an address matters more than which rules it passes. The cover link went through the logo rule, but a logo
+  is the admin's choice and a `StreamUrl` is the station's, so the same rule left a new way to make the server request
+  LAN hosts. Ask "whose value is this?" before reusing a check.
+- "Returns nothing to the station or the listener" was wrong for an internal host that serves an image: the image
+  becomes the item image every user sees. Name the case where a blind request stops being blind.
+- Check the address at connect time, not before the request: a `ConnectCallback` that resolves the host and connects to
+  the address it checked leaves no window for a second DNS answer. It cannot see through a proxy, so the guarded client
+  uses none, and the docs have to say what that costs.
+- A guard needs a test that fails without it. Making `IsPublic` answer true failed the range tests and all three
+  real-socket refusal tests; a control test (the logo client reaches the same loopback listener) shows the listener
+  itself works.

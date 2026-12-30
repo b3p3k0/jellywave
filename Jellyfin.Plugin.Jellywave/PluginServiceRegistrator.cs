@@ -39,6 +39,14 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
                 client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(UserAgentComment));
             })
             .ConfigurePrimaryHttpMessageHandler(CreateStationHandler);
+        // The same client for addresses a station chooses (a plain stream's cover), which may only reach public internet
+        // addresses (PublicAddresses). It bypasses any proxy: through one, the guard would see the proxy, not the host.
+        serviceCollection.AddHttpClient(StationClient.PublicOnlyHttpClientName, client =>
+            {
+                client.DefaultRequestHeaders.UserAgent.Add(UserAgent());
+                client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(UserAgentComment));
+            })
+            .ConfigurePrimaryHttpMessageHandler(CreatePublicOnlyHandler);
         serviceCollection.AddSingleton<StationClient>();
         serviceCollection.AddSingleton<NowPlayingState>();
         serviceCollection.AddSingleton<LiveItemArtwork>();
@@ -82,6 +90,22 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,
             MaxResponseDrainSize = 0
+        };
+
+    /// <summary>
+    /// Creates the handler for addresses a station chooses: the station handler's settings, no proxy, and
+    /// <see cref="PublicAddresses.ConnectAsync"/> as the connect callback. PublicAddressGuardTests checks it through the
+    /// real registration.
+    /// </summary>
+    /// <returns>The handler.</returns>
+    private static HttpMessageHandler CreatePublicOnlyHandler()
+        => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            MaxResponseDrainSize = 0,
+            UseProxy = false,
+            ConnectCallback = PublicAddresses.ConnectAsync
         };
 
     private static ProductInfoHeaderValue UserAgent()

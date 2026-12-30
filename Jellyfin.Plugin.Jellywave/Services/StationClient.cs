@@ -24,6 +24,12 @@ public class StationClient
     public const string HttpClientName = "Jellywave";
 
     /// <summary>
+    /// The named <see cref="HttpClient"/> for addresses a station chooses: like <see cref="HttpClientName"/>, but it connects
+    /// only to public internet addresses (<see cref="PublicAddresses"/>) and uses no proxy.
+    /// </summary>
+    public const string PublicOnlyHttpClientName = "Jellywave.PublicOnly";
+
+    /// <summary>
     /// Largest body accepted. The feeds are a few KB; anything bigger is not a SUB/WAVE answer.
     /// </summary>
     private const long MaxResponseBytes = 256 * 1024;
@@ -153,6 +159,20 @@ public class StationClient
     {
         ArgumentNullException.ThrowIfNull(logoUrl);
         return GetImageAsync(logoUrl, cancellationToken);
+    }
+
+    /// <summary>
+    /// Gets a track cover a plain stream named in <c>StreamUrl</c>: the logo bounds, through the
+    /// <see cref="PublicOnlyHttpClientName"/> client, because the station chose the address. A host without a public
+    /// address throws <see cref="HttpRequestException"/> before anything is sent.
+    /// </summary>
+    /// <param name="coverUrl">The cover URL, already checked by <see cref="StationUrls.TryParseLogoUrl"/>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The image, or null when the answer is not one.</returns>
+    public Task<StationImage?> GetStreamCoverAsync(Uri coverUrl, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(coverUrl);
+        return GetImageAsync(coverUrl, cancellationToken, PublicOnlyHttpClientName);
     }
 
     /// <summary>
@@ -378,9 +398,9 @@ public class StationClient
         return await ReadReplyAsync<LyricsPayload>(response, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<StationImage?> GetImageAsync(Uri url, CancellationToken cancellationToken)
+    private async Task<StationImage?> GetImageAsync(Uri url, CancellationToken cancellationToken, string clientName = HttpClientName)
     {
-        using var client = CreateClient(MaxImageBytes);
+        using var client = CreateClient(MaxImageBytes, clientName);
 
         // Headers first: a declared oversize or a wrong type is "no art", decided without reading the body.
         using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
@@ -527,10 +547,12 @@ public class StationClient
     /// Creates the plugin's named client (redirects off) with the per-call budget and body cap.
     /// </summary>
     /// <param name="maxResponseBytes">Largest body buffered.</param>
+    /// <param name="clientName">The named client: <see cref="HttpClientName"/>, or <see cref="PublicOnlyHttpClientName"/> for
+    /// an address a station chose.</param>
     /// <returns>The client; dispose it when done.</returns>
-    private HttpClient CreateClient(long maxResponseBytes)
+    private HttpClient CreateClient(long maxResponseBytes, string clientName = HttpClientName)
     {
-        var client = _httpClientFactory.CreateClient(HttpClientName);
+        var client = _httpClientFactory.CreateClient(clientName);
         client.Timeout = _requestTimeout;
         client.MaxResponseContentBufferSize = maxResponseBytes;
         return client;

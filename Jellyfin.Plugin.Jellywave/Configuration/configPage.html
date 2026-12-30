@@ -216,7 +216,7 @@
                                 <input id="PlainCoverArtEnabled" name="PlainCoverArtEnabled" type="checkbox" is="emby-checkbox" />
                                 <span>Show cover art that plain streams send</span>
                             </label>
-                            <div class="fieldDescription checkboxFieldDescription">Some streams send a picture link with each title. While someone plays one (and "Show what's playing" is on), the server downloads that picture and uses it as the station's image. The link is chosen by the station, so turn this on only for stations you trust.</div>
+                            <div class="fieldDescription checkboxFieldDescription">Some streams send a picture link with each title. While someone plays one (and "Show what's playing" is on), the server downloads that picture and uses it as the station's image. The link is chosen by the station, so the server only downloads it from public internet addresses, never from your own network. Cover downloads do not use a proxy: if this server reaches the internet only through one, covers will not load.</div>
                         </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="NowPlayingPollSeconds">Update every (seconds)</label>

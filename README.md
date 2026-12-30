@@ -256,7 +256,7 @@ and its defaults suit most servers.
 | Tile name | Live Radio | The name in My Media. See below before you change it |
 | Show what's playing | on | Now playing for SUB/WAVE stations, and reading titles from plain streams. Off, the server reads no stream and the station page shows no "Now:" line |
 | Show the current track's cover art on the item | on | Uses each track's cover as the station's picture |
-| Show cover art that plain streams send | off | Some streams send a picture link (`StreamUrl`) with each title. While someone plays one, the server downloads it (same rules as a logo: no redirect, sniffed, at most 4 MB) and uses it as the station's image; the logo returns when the stream names none. Needs "Show what's playing". The station chooses the link, so turn it on only for stations you trust. |
+| Show cover art that plain streams send | off | Some streams send a picture link (`StreamUrl`) with each title. While someone plays one, the server downloads it (same rules as a logo: no redirect, sniffed, at most 4 MB) and uses it as the station's image; the logo returns when the stream names none. Needs "Show what's playing". The station chooses the link, so the server only fetches it from public internet addresses, never from your own network. **Behind a proxy:** cover downloads do not use a proxy, so if your Jellyfin server reaches the internet only through one, covers will not load (everything else works as before). |
 | Update every (seconds) | 20 (5 to 300) | How often the server asks each SUB/WAVE station that someone needs |
 
 **"Now playing updates"** under Advanced says whether the updates run and how long the last one took:

@@ -13,8 +13,9 @@ namespace Jellyfin.Plugin.Jellywave.Services;
 
 /// <summary>
 /// Saves the cover a plain stream names in <c>StreamUrl</c> as its item's Primary image. The URL comes from the station, not
-/// from the admin, so this is opt-in (<c>PlainCoverArtEnabled</c>) and uses the logo rules: http or https without
-/// userinfo or fragment, no redirect followed, the bytes sniffed, the size capped. The URL is never logged. State is per
+/// from the admin, so this is opt-in (<c>PlainCoverArtEnabled</c>), uses the logo rules (http or https without userinfo or
+/// fragment, no redirect followed, the bytes sniffed, the size capped) and connects only to public internet addresses
+/// (<see cref="StationClient.GetStreamCoverAsync"/>, <see cref="PublicAddresses"/>). The URL is never logged. State is per
 /// station id and holds one entry per listed plain stream at most.
 /// </summary>
 public sealed class StreamCovers
@@ -78,7 +79,7 @@ public sealed class StreamCovers
         StationImage? image;
         try
         {
-            image = await _stationClient.GetLogoAsync(url, cancellationToken).ConfigureAwait(false);
+            image = await _stationClient.GetStreamCoverAsync(url, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is HttpRequestException or IOException or OperationCanceledException)
         {
