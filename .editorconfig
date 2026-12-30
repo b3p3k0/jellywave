@@ -428,6 +428,10 @@ dotnet_diagnostic.SA1009.severity = none
 # disable warning SA1011: Closing square bracket should be followed by a space.
 dotnet_diagnostic.SA1011.severity = none
 
+# disable warning SA1143: Conditional expressions must be formatted consistently (new in StyleCop 1.3).
+# It flags the chained `cond ? a : cond2 ? b : c` layout this codebase uses on purpose.
+dotnet_diagnostic.SA1143.severity = none
+
 # disable warning SA1101: Prefix local calls with 'this.'
 dotnet_diagnostic.SA1101.severity = none
 
