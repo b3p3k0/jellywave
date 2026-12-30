@@ -211,6 +211,13 @@
                             </label>
                             <div class="fieldDescription checkboxFieldDescription">Uses each track's cover as the station's picture. Without it, or when a track has no art, the Jellywave logo shows. The My Media tile always shows the logo.</div>
                         </div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="PlainCoverArtEnabled" name="PlainCoverArtEnabled" type="checkbox" is="emby-checkbox" />
+                                <span>Show cover art that plain streams send</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">Some streams send a picture link with each title. While someone plays one (and "Show what's playing" is on), the server downloads that picture and uses it as the station's image. The link is chosen by the station, so turn this on only for stations you trust.</div>
+                        </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="NowPlayingPollSeconds">Update every (seconds)</label>
                             <input id="NowPlayingPollSeconds" name="NowPlayingPollSeconds" type="number" is="emby-input" min="5" max="300" step="1" />
@@ -923,6 +930,7 @@
                     el('NowPlayingPollSeconds').value = config.NowPlayingPollSeconds == null ? '' : config.NowPlayingPollSeconds;
                     el('NowPlayingEnabled').checked = !!config.NowPlayingEnabled;
                     el('CoverArtEnabled').checked = config.CoverArtEnabled !== false;
+                    el('PlainCoverArtEnabled').checked = !!config.PlainCoverArtEnabled;
                     state.savedList = listSignature(state.stations);
                     saveNote('');   // a note from a failed save or load no longer describes this page
                     state.loaded = true;
@@ -942,6 +950,7 @@
                     });
                     config.NowPlayingEnabled = el('NowPlayingEnabled').checked;
                     config.CoverArtEnabled = el('CoverArtEnabled').checked;
+                    config.PlainCoverArtEnabled = el('PlainCoverArtEnabled').checked;
                     config.NowPlayingPollSeconds = pollSeconds();
                     // LastChangedUtc is left as read: the server stamps every save itself (card R1).
                     return config;

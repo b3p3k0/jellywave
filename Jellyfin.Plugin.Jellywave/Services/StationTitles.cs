@@ -109,6 +109,15 @@ public sealed class StationTitles
         }
     }
 
+    // The cover address of the last title; never part of a response.
+    internal string? CoverUrl(string stationId)
+    {
+        lock (_gate)
+        {
+            return _enabled && _entries.TryGetValue(stationId, out var entry) ? entry.CoverUrl : null;
+        }
+    }
+
     /// <summary>
     /// Records that someone plays the station now, so its entry is kept (one is made, waiting, when there is none).
     /// </summary>
@@ -129,13 +138,15 @@ public sealed class StationTitles
     /// <param name="state">One of the <c>State*</c> constants.</param>
     /// <param name="title">The cleaned title for <see cref="StateTitle"/>; ignored otherwise.</param>
     /// <param name="nowUtc">The time.</param>
-    internal void Record(string stationId, string state, string? title, DateTime nowUtc)
+    /// <param name="coverUrl">The <c>StreamUrl</c> sent with the title, or null.</param>
+    internal void Record(string stationId, string state, string? title, DateTime nowUtc, string? coverUrl = null)
     {
         lock (_gate)
         {
             var entry = EntryOf(stationId, nowUtc);
             entry.State = state;
             entry.Title = state == StateTitle ? title : null;
+            entry.CoverUrl = state == StateTitle ? coverUrl : null;
             if (state is StateTitle or StateNoTitles)
             {
                 entry.LastGoodUtc = nowUtc;
@@ -248,6 +259,8 @@ public sealed class StationTitles
         public string? Title { get; set; }
 
         public DateTime? LastGoodUtc { get; set; }
+
+        public string? CoverUrl { get; set; }
 
         public DateTime LastPlayedUtc { get; set; }
     }

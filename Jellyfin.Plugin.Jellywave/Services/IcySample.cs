@@ -10,8 +10,9 @@ public sealed class IcySample
     /// <summary>A stream that sends no usable <c>icy-metaint</c> (missing, not a number, or over the cap): no audio was read.</summary>
     public static readonly IcySample NoMetadata = new(false, null);
 
-    private IcySample(bool hasMetadata, string? title)
+    private IcySample(bool hasMetadata, string? title, string? coverUrl = null)
     {
+        CoverUrl = coverUrl;
         HasMetadata = hasMetadata;
         Title = title;
     }
@@ -22,10 +23,14 @@ public sealed class IcySample
     /// <summary>Gets the block's <c>StreamTitle</c> as sent, or null when the block carried none (or was empty).</summary>
     public string? Title { get; }
 
+    /// <summary>Gets the block's <c>StreamUrl</c>, as sent: untrusted, and only used as a cover address.</summary>
+    public string? CoverUrl { get; }
+
     /// <summary>
     /// A sample whose metadata block was read.
     /// </summary>
     /// <param name="title">The block's <c>StreamTitle</c> as sent, or null.</param>
+    /// <param name="coverUrl">The <c>StreamUrl</c> value, as sent.</param>
     /// <returns>The sample.</returns>
-    public static IcySample Read(string? title) => new(true, title);
+    public static IcySample Read(string? title, string? coverUrl = null) => new(true, title, coverUrl);
 }

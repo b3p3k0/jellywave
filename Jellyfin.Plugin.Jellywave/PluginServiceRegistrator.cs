@@ -43,6 +43,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<NowPlayingState>();
         serviceCollection.AddSingleton<LiveItemArtwork>();
         serviceCollection.AddSingleton<StationLogos>();
+        serviceCollection.AddSingleton<StreamCovers>();
         serviceCollection.AddSingleton<PollerHealth>();
         serviceCollection.AddSingleton<LiveItemFinder>();
         serviceCollection.AddSingleton<RenameBridge>();
