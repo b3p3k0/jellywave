@@ -237,7 +237,7 @@ public sealed class TitleSampler : IHostedService, IDisposable
             var sample = await _client.SampleIcyTitleAsync(source.ServerUrl, () => answered = true, cancellationToken).ConfigureAwait(false);
             var title = sample.HasMetadata ? StationText.Clean(sample.Title, IcyMetadata.MaxTitleLength) : null;
             var answeredUtc = _clock.GetUtcNow().UtcDateTime;
-            _titles.Record(station.Id, title is null ? StationTitles.StateNoTitles : StationTitles.StateTitle, title, answeredUtc);
+            _titles.Record(station.Id, title is null ? StationTitles.StateNoTitles : StationTitles.StateTitle, title, answeredUtc, sample.CoverUrl);
             _titles.RecordRead(station.Id, source.ServerUrl, TitleReadOutcome.Answered, answeredUtc);
             if (_failing.End(station.Id))
             {

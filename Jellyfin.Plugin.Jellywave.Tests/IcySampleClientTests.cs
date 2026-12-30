@@ -166,6 +166,18 @@ public class IcySampleClientTests
     }
 
     [Fact]
+    public async Task Reads_the_cover_address_from_the_block_whose_title_it_keeps()
+    {
+        var body = new IcyStream(16000, IcyMetadataTests.Block("StreamTitle='Artist - Title';StreamUrl='https://img.example/c.jpg';"));
+        var (client, _) = Client(_ => Audio(body, "16000"));
+
+        var sample = await client.SampleIcyTitleAsync(Stream, null, CancellationToken.None);
+
+        Assert.Equal("Artist - Title", sample.Title);
+        Assert.Equal("https://img.example/c.jpg", sample.CoverUrl);
+    }
+
+    [Fact]
     public async Task Never_reads_past_the_cap_with_the_largest_block()
     {
         var block = IcyMetadataTests.Block("StreamTitle='" + new string('x', IcyMetadata.MaxBlockBytes - 15) + "';");
