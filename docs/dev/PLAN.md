@@ -3400,3 +3400,19 @@ R1 settings safety ─► R2a server tightening ─► R2b page ─► R3 CI/rel
   green on all four jobs, manifest entry 0028268. The published zip's MD5 equals the live catalog entry
   (`D418703286B9271A35781D9223F4ED21`). The catalog now lists 0.5.0.0 only; the ten older releases are deleted once that
   is live. Git tags stay.
+
+## Outside contributions (2026-12-30)
+
+- **#12** (Tobias, CrazyWolf13): read past a title that is only the station's name. Merged as-is (c322cb2); docs
+  follow-up fa8651f.
+- **#13** (Tobias, CrazyWolf13): optional cover art from a plain stream's `StreamUrl`. HI decision: accept it with the
+  address guard added on top (branch `pr13-stream-covers`: Tobias's commit unchanged, then the guard, the review round
+  and the interface fix), merged with a merge commit so #13 shows as merged.
+- **Follow-up, decided 2026-12-30, after #13:** the cover address guard.
+  - IPv6 LAN detection: also read the server's on-link routes (DHCPv6 often reports only a /128; Docker with IPv6
+    shows no host interfaces).
+  - Admin-editable networks on the config page (Jellyfin is a GUI tool; no file editing): "also block these
+    networks" and "allow these networks anyway" (one CIDR per line, checked on save, block wins). The built-in list
+    stays fixed and is shown read-only.
+  - Check whether Jellyfin's own "LAN networks" (Dashboard → Networking) can be read and blocked automatically (~60%).
+  - Its own PR and review (config schema and page change: both harnesses). To land before the next release tag.
