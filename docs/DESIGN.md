@@ -520,11 +520,15 @@ each played stream, at most `MaxConcurrentSamples` (4) at a time:
   (`StationRedirectException`, target not kept), another non-success status throws with its code.
 - No `icy-metaint`, or one that is not a whole number from 1 to `IcyMetadata.MaxMetaInt` (64 KiB): `NoTitles`, and no
   body byte is read. Otherwise exactly `icy-metaint` audio bytes (read in 16 KiB chunks and thrown away), the length
-  byte and L × 16 bytes are read, never more than `IcyMetadata.ReadCap` = metaint + 1 + 255 × 16, and the response is
-  disposed, which closes the connection at once: the station handler has `MaxResponseDrainSize = 0` (RA R1; by default
-  .NET reads up to 1 MB, for up to 2 s, of an unread HTTP/1.1 chunked or declared-length body on dispose to reuse the
-  connection, which here would be a megabyte of audio and a late close, also on the `NoTitles` path). A stream that ends
-  early throws (`EndOfStreamException`). `IcySampleSocketTests` checks the close on a real socket.
+  byte and L × 16 bytes are read, never more than `IcyMetadata.ReadCap` = metaint + 1 + 255 × 16. One exception (PR #12):
+  when the block's title is only the station's own name (equal to the `icy-name` header, ignoring case), some servers
+  (Radio Argovia) send the track later in the connect burst, so further blocks are read the same way until one holds
+  another title or `IcyMetadata.StationNameReadCap` (512 KiB) of audio has been read, all inside the same budget. Then
+  the response is disposed, which closes the connection at once: the station handler has `MaxResponseDrainSize = 0` (RA
+  R1; by default .NET reads up to 1 MB, for up to 2 s, of an unread HTTP/1.1 chunked or declared-length body on dispose
+  to reuse the connection, which here would be a megabyte of audio and a late close, also on the `NoTitles` path). A
+  stream that ends early throws (`EndOfStreamException`), except after a station-name block: then that name is the
+  title, and the same holds when the budget runs out there. `IcySampleSocketTests` checks the close on a real socket.
 - `IcyMetadata.StreamTitle` parses the block: NUL padding trimmed, decoded as strict UTF-8 (a byte order mark dropped)
   or, when the bytes are not valid UTF-8, Latin-1, which older servers send. The `StreamTitle='` field (any case) runs
   to the first `';` that ends the block or starts another field (`Name=`), so quotes inside a title (`Guns N' Roses`,

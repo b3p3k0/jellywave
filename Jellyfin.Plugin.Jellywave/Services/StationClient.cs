@@ -239,8 +239,10 @@ public class StationClient
     /// client, under one budget of 8 s (<see cref="RequestTimeout"/>) for the headers and the body together. Without an
     /// accepted <c>icy-metaint</c> (<see cref="IcyMetadata.TryParseMetaInt"/>: missing, not a number, or over
     /// <see cref="IcyMetadata.MaxMetaInt"/>) no body byte is read. Otherwise it reads <c>icy-metaint</c> audio bytes (thrown
-    /// away), the length byte and the one metadata block, never more than <see cref="IcyMetadata.ReadCap"/>, then disposes
-    /// the response, which closes the connection. The station sees a listener for that long.
+    /// away), the length byte and the one metadata block, never more than <see cref="IcyMetadata.ReadCap"/>; while a block's
+    /// title is only the station's own name (the <c>icy-name</c> header), it reads further blocks, up to
+    /// <see cref="IcyMetadata.StationNameReadCap"/> of audio. Then it disposes the response, which closes the connection.
+    /// The station sees a listener for that long.
     /// </summary>
     /// <param name="url">The stream's server URL, as <see cref="StationSources.Publish"/> listed it (the whole-URL rule passed).</param>
     /// <param name="onAnswered">Called once the stream answered with a success status and its headers (card L13: the stream
