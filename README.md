@@ -565,8 +565,9 @@ seconds. These limits do not cover audio (see [Known limitations](#known-limitat
 - **Android app: playing after a video.** In the Jellyfin Android app (2.7.3), playing anything after audio
   and then a video in the app's own video player used to fail silently (a spinner, then nothing), music
   included. The app's player never tells the web page that the video started or ended. With the station
-  page installed, Jellywave cleans this up on your next tap or page change, so playback works again (from
-  about 10 seconds after the video started; taps sooner than that still fail). Without the station
+  page installed, Jellywave cleans this up 30 seconds after the video started, or on your next tap or page
+  change from 10 seconds on, so playback works again and the stale playing bar goes away (taps within the
+  first 10 seconds still fail). Without the station
   page the problem stays; restarting the app clears it. Jellyfin tracks the bug as
   [jellyfin-web#8900](https://github.com/jellyfin/jellyfin-web/issues/8900).
 

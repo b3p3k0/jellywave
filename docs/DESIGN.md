@@ -1066,11 +1066,17 @@ The script (`Web/ui.js`) does five things:
    slower than 10 s (a Live TV tuner, a slow YouTube iframe) can still be touched: for a single item that is one extra
    `playbackstop` before the new player takes over; losing a queue needs a mixed queue whose video starts that slowly.
    `clearStaleHandoff` then calls `events.trigger(player, 'stopped', [{}])` once per handoff, before any tap (a
-   capture-phase `click` listener on the document, registered ahead of the tile rule) and on every `viewshow`. It logs
+   capture-phase `click` listener on the document, registered ahead of the tile rule), on every `viewshow`, and by itself
+   `HANDOFF_SWEEP_MS` (30 s) after the handoff (HI's tablet test). The timed run is what removes jellyfin-web's playing
+   bar: it hides only on the player's own `playbackstop` or a new player's start (`nowPlayingBar.js:612-621`, `:649`),
+   `onPlaybackChanging` fires neither, and the native player reports nothing, so the old audio bar stayed with a live
+   pause button until the clean-up's `onPlaybackStopped` fired that `playbackstop`. The native video covers the page
+   while the timer runs; on the emulator a clean-up during native playback left the video playing and sent nothing to
+   the server. A later `playbackstop` cancels the timer, a new handoff restarts it, and every guard still applies. It logs
    one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
    for `stopped`), and never retries that handoff. HI chose media of every kind: music and a second video after the
-   native one are covered too, not only stations. Limits: it runs on a tap or a view change only, so a play started any
-   other way first (a "Play On" from another client) still fails until the next tap; and a stale jellyfin-web video player
+   native one are covered too, not only stations. Limits: before the timed run, a play started without a tap or a view
+   change (a "Play On" from another client) still fails; and a stale jellyfin-web video player
    is never cleaned (after SyncPlay or a windowed web video, then a native video), because 12.4's HTML video player keeps a
    private source that `isPlaying` reads and never clears. Upstream report: jellyfin/jellyfin-web#8900 (open), which
    describes the same cause. Verified on the emulator (station, details page Play, a second video by

@@ -3498,5 +3498,15 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   player, so none); fix: the handoff must be `HANDOFF_SETTLE_MS` (10 s) old. Suggested, all taken: a faithful
   `onPlaybackStopped` stand-in (the RA's error-string mutant now fails), an honest web-video scenario, the limits in
   DESIGN. Nits: line numbers. Result: harness 645 passed; 17 A2 mutants and the A1 set, all killed.
-- **Open.** Emulator recheck of the review round; test host deploy (HI runs the script); HI device check; PR and merge
-  (HI); the optional #8900 comment (HI).
+- **RA re-check of the review round: revise**, one Required (the media-type scenario tapped inside the 10 s window, so
+  it tested nothing; fixed with an advance, the RA's mutant now fails), a DESIGN clause for starts slower than 10 s, and
+  wording nits. Taken in 59bd299.
+- **HI tablet test of build `b9be924a…` (2026-12-31).** Station → episode → back → Live Radio → station: plays with the
+  correct station data (fixed). New observation: back from the video, the playing bar showed with a pause button and
+  nothing playing. Cause (fact, jellyfin-web source and the emulator): the bar hides only on the player's own
+  `playbackstop` or a new player's start; the stale bar was already there during the video, before the clean-up could
+  run, and the clean-up's `playbackstop` hid it at the first view change. Fix: the same guarded clean-up also runs by
+  itself 30 s after the handoff. Emulator: back from a 38 s native video with no view change, no bar, current player
+  clear, the station plays afterwards; a clean-up during native playback left the video playing.
+- **Open.** RA check of the timed clean-up; test host redeploy (HI); HI device check of the bar; PR and merge (HI); the
+  optional #8900 comment (HI).

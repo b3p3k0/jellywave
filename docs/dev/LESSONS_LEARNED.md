@@ -599,3 +599,7 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   one leaves; the window between two steps is where a state-only guard lies.
 - (review round) Search upstream before drafting a report: jellyfin-web#8900 already had the cause, a confirmation and
   a workaround. Link it from the docs instead of filing a duplicate.
+- (tablet test) Fixing the action a user tried can expose a symptom they never reached before. With playback working
+  again, HI noticed the stale playing bar that had always been there after a native video. Ask what else listens for the
+  state you repair (here the bar listens on the player, not the manager), and whether your repair runs early enough for
+  what the user sees first.
