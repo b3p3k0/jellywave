@@ -132,6 +132,15 @@
        well past a normal start's PlaybackInfo round trip. Every guard still applies. It is one shot (HI: once per
        video), so it must stay longer than HANDOFF_SETTLE_MS, or the settle guard refuses its only try. */
     var HANDOFF_SWEEP_MS = 30000;
+    /* Card A2, HI 2026-12-31: a quick look at a video and back left the bar for up to HANDOFF_SWEEP_MS. In the Android
+       app with its own video player on (its NativePlayer bridge, isEnabled) and SyncPlay off, jellyfin-web hands every
+       full-screen video to that player (assets/native/ExoPlayerPlugin.js canPlayItem), which gets its own item list
+       (sendPlaybackListToPlayer), so the start HANDOFF_SETTLE_MS protects, jellyfin-web's own video player getting its
+       item, is not happening. There the clean-up may run after the first and runs by itself after the second. The sweep
+       must stay longer than the settle time, as above. */
+    var HANDOFF_SETTLE_APP_MS = 3000;
+    var HANDOFF_SWEEP_APP_MS = 5000;
+    var APP_PLAYER_ID = 'exoplayer';   // ExoPlayerPlugin's id
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
@@ -1491,34 +1500,55 @@
        onPlaybackStopped, bound to that player's 'stopped' (bindStopped), resets the queue, fires playbackstop and clears the
        current player. noteHandoff records the playbackstop that hands playback to a video, and every later playbackstop
        replaces it (after jellyfin-web's own video player, which reports its start, the current player is that one, and its
-       stop fires playbackstop). staleHandoffPlayer then requires: the handoff at least HANDOFF_SETTLE_MS old (before that
-       it may be a start still in flight: the new player gets its item only after PlaybackInfo, so the item checks alone
-       cannot tell; RA finding), that same player still current and local, not playing, and no registered player holding
+       stop fires playbackstop). staleHandoffPlayer then requires: the handoff at least its settle time old
+       (HANDOFF_SETTLE_MS, or HANDOFF_SETTLE_APP_MS when the Android app's own player takes the video; before that it may
+       be a start still in flight: the new player gets its item only after PlaybackInfo, so the item checks alone cannot
+       tell; RA finding), that same player still current and local, not playing, and no registered player holding
        an item, the current one included. HI chose media of every kind, so this does not look at stations: a music track or
        a second video after the native one fails the same way. The clean-up is tried once per handoff; if the player is
        still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. It runs on a tap
-       or a view change, and by itself HANDOFF_SWEEP_MS after the handoff: the player's own playbackstop that the clean-up
-       fires is what hides jellyfin-web's playing bar, which otherwise stays with a live pause button (HI's tablet test).
+       or a view change, and by itself HANDOFF_SWEEP_MS (HANDOFF_SWEEP_APP_MS in the app's own player) after the handoff:
+       the player's own playbackstop that the clean-up fires is what hides jellyfin-web's playing bar, which otherwise
+       stays with a live pause button (HI's tablet test).
        The timed run is one shot, like the others. Limits: before the timed run, a play started without a tap or a view
-       change (a "Play On" from another client) still fails; a start slower than HANDOFF_SWEEP_MS is touched without a
+       change (a "Play On" from another client) still fails; a start slower than the sweep time is touched without a
        tap; and a stale jellyfin-web video player is never cleaned, because its isPlaying stays true in 12.4. Upstream:
        jellyfin/jellyfin-web#8900. */
     function noteHandoff(info) {
         if (state.handoffTimer) { clearTimeout(state.handoffTimer); state.handoffTimer = null; }
-        state.handoff = info && info.player && info.nextMediaType === MEDIA_VIDEO ? { player: info.player, at: Date.now() } : null;
-        if (state.handoff) {
-            state.handoffTimer = setTimeout(function () {
-                state.handoffTimer = null;
-                clearStaleHandoff();
-            }, HANDOFF_SWEEP_MS);
+        state.handoff = null;
+        if (!info || !info.player || info.nextMediaType !== MEDIA_VIDEO) { return; }
+        var app = appPlayerTakesVideo();   // decided once, at the handoff
+        state.handoff = { player: info.player, at: Date.now(), settle: app ? HANDOFF_SETTLE_APP_MS : HANDOFF_SETTLE_MS };
+        state.handoffTimer = setTimeout(function () {
+            state.handoffTimer = null;
+            clearStaleHandoff();
+        }, app ? HANDOFF_SWEEP_APP_MS : HANDOFF_SWEEP_MS);
+    }
+
+    /* True only when the Android app's own video player will take a full-screen video: its bridge says it is on, SyncPlay
+       is off, and that player is registered. Anything else, or anything that throws, keeps the long timing. */
+    function appPlayerTakesVideo() {
+        try {
+            var bridge = window.NativePlayer;
+            var pm = state.deps && state.deps.playbackManager;
+            if (!bridge || typeof bridge.isEnabled !== 'function' || bridge.isEnabled() !== true) { return false; }
+            if (!pm || pm.syncPlayEnabled || !pm.getPlayers) { return false; }
+            var players = pm.getPlayers() || [];
+            for (var i = 0; i < players.length; i++) {
+                if (players[i] && players[i].id === APP_PLAYER_ID) { return true; }
+            }
+        } catch (err) {
+            // keep the long timing
         }
+        return false;
     }
 
     function staleHandoffPlayer() {
         var handoff = state.handoff;
         var pm = state.deps && state.deps.playbackManager;
         if (!handoff || !pm || !pm.getCurrentPlayer || !pm.getPlayers || !pm.currentItem) { return null; }
-        if (Date.now() - handoff.at < HANDOFF_SETTLE_MS) { return null; }   // may still be starting
+        if (Date.now() - handoff.at < handoff.settle) { return null; }   // may still be starting
         var player = pm.getCurrentPlayer();
         if (!player || player !== handoff.player || !player.isLocalPlayer) { return null; }
         if (pm.isPlaying && pm.isPlaying(player)) { return null; }
