@@ -134,9 +134,10 @@
     var HANDOFF_SWEEP_MS = 30000;
     /* Card A2, HI 2026-12-31: a quick look at a video and back left the bar for up to HANDOFF_SWEEP_MS. In the Android
        app with its own video player on (its NativePlayer bridge, isEnabled) and SyncPlay off, jellyfin-web hands every
-       full-screen video to that player (assets/native/ExoPlayerPlugin.js canPlayItem), which gets its own item list
-       (sendPlaybackListToPlayer), so the start HANDOFF_SETTLE_MS protects, jellyfin-web's own video player getting its
-       item, is not happening. There the clean-up may run after the first and runs by itself after the second. The sweep
+       full-screen server video to that player (assets/native/ExoPlayerPlugin.js canPlayItem; getPlayer asks canPlayItem
+       only when item.Id is set), which gets its own item list (sendPlaybackListToPlayer), so the start HANDOFF_SETTLE_MS
+       protects, a web player getting its item, is not happening. A remote trailer (a Url item, no Id) and theme media
+       (playOptions.fullscreen false) go to web players, so they keep the long timing (RA finding). There the clean-up may run after the first and runs by itself after the second. The sweep
        must stay longer than the settle time, as above. */
     var HANDOFF_SETTLE_APP_MS = 3000;
     var HANDOFF_SWEEP_APP_MS = 5000;
@@ -1518,12 +1519,17 @@
         if (state.handoffTimer) { clearTimeout(state.handoffTimer); state.handoffTimer = null; }
         state.handoff = null;
         if (!info || !info.player || info.nextMediaType !== MEDIA_VIDEO) { return; }
-        var app = appPlayerTakesVideo();   // decided once, at the handoff
+        var app = fullScreenServerItem(info.nextItem) && appPlayerTakesVideo();   // decided once, at the handoff
         state.handoff = { player: info.player, at: Date.now(), settle: app ? HANDOFF_SETTLE_APP_MS : HANDOFF_SETTLE_MS };
         state.handoffTimer = setTimeout(function () {
             state.handoffTimer = null;
             clearStaleHandoff();
         }, app ? HANDOFF_SWEEP_APP_MS : HANDOFF_SWEEP_MS);
+    }
+
+    /* The item that playWithIntros hands over carries the play's options (truncatePlayOptions), fullscreen included. */
+    function fullScreenServerItem(item) {
+        return !!(item && item.Id) && !(item.playOptions && item.playOptions.fullscreen === false);
     }
 
     /* True only when the Android app's own video player will take a full-screen video: its bridge says it is on, SyncPlay
