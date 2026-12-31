@@ -3464,3 +3464,30 @@ Branch `android-tap-to-play` off main 04eeb79. Plan reviewed by HI in session be
   station switches; the name plays; ⋮ and Back as before; long press selects without playing; landscape; Stop.
 - **HI decision.** The List view keeps the details page (no follow-up card).
 - **Accepted 2026-12-31 (MI, after the separate RA's accept and HI's device pass).** Open: push, PR and merge (HI).
+
+## Card A2: play again after a video in the Android app's own player (2026-12-31)
+
+Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Branch `android-video-handoff` off main
+2be1d3c. Plan reviewed by HI in session.
+
+- **Report (HI).** Tablet, Jellyfin Android 2.7.3: station → home (still playing) → TV episode → back → Live Radio → tap
+  a station: a spinner, then nothing. The web client is fine.
+- **Evidence.** Test host log: no request at all after the episode stopped. Tablet logcat over USB (the `WebView` tag
+  carries the page console): no error either.
+- **Cause (fact, source plus emulator).** Details in DESIGN, station page item 5. On the emulated tablet, while the
+  native player showed the episode, the page's current player was already the HTML audio player with no item; after
+  the episode, a station tap and Jellyfin's own Play on a plain library track both sent nothing to the server, and a
+  wrapped `currentItem` showed the null coming from `getPlayerState` and the `.ServerId` line in `onPlaybackChanging`.
+  Replaying the stale player's one `stopped` callback by hand cleared it and the next Play worked.
+- **HI decisions.** The repair covers media of every kind once the listener is back in the web UI. MI drafts an
+  upstream issue for jellyfin-android for HI to review and post.
+- **DA notes.** The plan's "any playbackstart clears the handoff" and the separate "current player has no item" check
+  were dropped: neither could be told apart by a mutant (every later `playbackstop` replaces the handoff; the loop over
+  `getPlayers()` includes the current player). The mutant pass also added a result check: the clean-up logs success only
+  when the current player actually cleared, else one warning, and is tried once per handoff.
+- **Verification so far.** Harness 641 passed; 14 A2 mutants and the A1 set, all killed; .NET build 0 warnings, 1492
+  tests passed. Emulator with the fix: station → episode → back → Live Radio → tap: plays, card shows; station →
+  episode → back → Play on the same page (a second video by tap): plays; Tone → episode → back → Tone: plays; console:
+  one clean-up line per handoff, no exceptions. Desktop (snap Chromium headless): Tone → episode in jellyfin-web's own
+  player → back → Tone plays, no clean-up line.
+- **Open.** RA review; test host deploy (HI runs the script); HI device check; upstream issue draft; PR and merge (HI).

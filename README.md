@@ -562,6 +562,11 @@ seconds. These limits do not cover audio (see [Known limitations](#known-limitat
   tile, the station list and playback work.
 - **The station page relies on jellyfin-web internals** that can move between releases. It is then meant
   to do nothing rather than break the client.
+- **Android app: playing after a video.** In the Jellyfin Android app (2.7.3), playing anything after audio
+  and then a video in the app's own video player used to fail silently (a spinner, then nothing), music
+  included. The app's player never tells the web page that the video started or ended. With the station
+  page installed, Jellywave cleans this up on your next tap or page change, so playback works again. Without
+  the station page the problem stays; restarting the app clears it.
 
 ## Tested on
 

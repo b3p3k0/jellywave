@@ -572,3 +572,24 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - (review round) An extra reset that no test can tell apart is a reason to read the paths, not to write a test that
   pretends. The pending tap's clear on `playbackstart` survived its mutant because the "already playing" check and
   `playbackstop` already cover every way in and out; it was removed.
+
+## Card A2: play again after a video in the Android app's own player (2026-12-31)
+
+- A silent failure with no server request is a client-side throw until proven otherwise; look for a promise chain whose
+  last `.catch` only tidies up. jellyfin-web's `playInternal` hides the spinner in its final catch, and a synchronous
+  throw inside `.then(() => f().catch(handler))` skips `handler`, because `f` threw before `.catch` was attached. The
+  test host log (no PlaybackInfo) and the tablet's logcat (no console error) together pointed there before any code
+  was read.
+- A host app that wraps a web client can break the client's state machine without touching its code: jellyfin-android's
+  native player takes playback through the client's player list but never reports back, so the client's "current
+  player" outlives the playback it describes. When a bug appears only in a wrapper, read the wrapper's injected scripts
+  (`assets/native/*.js`) for the events they do not fire.
+- The release Android app writes the WebView console to logcat under the `WebView` tag, so a USB-connected device gives
+  the page's console without a debug build: `adb -s <serial> logcat -d -v time`, filtered by the time of the
+  reproduction (the device clock may be in another zone than the server's log).
+- Try a repair by hand on the real client before writing it: replaying the stale player's own `stopped` callback over
+  DevTools showed that jellyfin-web's `onPlaybackStopped` clears the state and the next Play works, so the fix could
+  drive the client's own clean-up instead of rewriting its fields.
+- A repair that claims success needs to check the result. The mutant that dropped the "tried once" reset survived until
+  the code verified that the current player had actually changed; a jellyfin-web that stops listening for `stopped`
+  would otherwise have logged "cleared" on every tap.

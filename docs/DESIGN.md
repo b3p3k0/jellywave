@@ -857,7 +857,7 @@ tag; never a station URL), `POST /Jellywave/Request {Text, Name, StationId}` and
 listener requests, `GET /Jellywave/Title?stationId=` (card L6: a plain stream's sampled title, see "Plain stream
 titles") and `GET /Jellywave/WebUi` (admin) for the status line on the configuration page.
 
-The script (`Web/ui.js`) does four things:
+The script (`Web/ui.js`) does five things:
 
 1. **The page.** The default (modern) layout has no user drawer, so the station page is the tile's own library page,
    one click from the tile or the top bar. Both layouts render a channel through the legacy list controller, whose
@@ -1041,6 +1041,29 @@ The script (`Web/ui.js`) does four things:
    Desktop and TV keep the details page (HI: mobile only; desktop has the hover Play). Out of scope: a station opened
    from search, favourites, a home row or "More like this" still opens its details page, and Play there still stays
    on it; the tile page's List view (`listview.js`, `.listItem` rows, no `.card`) keeps the details page too.
+5. **Play again after a video in the Android app's own player (card A2, HI 2026-12-31).** In the Android app, after a
+   station (or any audio) and then a video, every later play failed silently: a spinner, no message, no request to the
+   server. Cause (jellyfin-web v12.4 `playbackmanager.js`, jellyfin-android v2.7.3; reproduced on the emulated tablet with
+   a station and with a plain library track): when something else starts, `onPlaybackChanging` (~:3615-3640) stops the
+   current player and clears its item, but leaves it current until the new player's `onPlaybackStarted`. The app's
+   native video player (`assets/native/ExoPlayerPlugin.js`, the default video player) manages its own playlist
+   (`sendPlaybackListToPlayer`, :2493) and reports to the server from Kotlin (`PlayerViewModel.kt`), never to the page:
+   it fires no `playbackstart` and no `stopped`, so it never becomes current and the old audio player stays current
+   with no item. The next play reads `currentItem(oldPlayer).ServerId` in `onPlaybackChanging`, throws before its
+   `.catch(onPlaybackRejection)` is attached, and `playInternal`'s last catch only hides the spinner. jellyfin-web's own
+   video player reports its start, which is why the web client is fine.
+   The script runs the clean-up jellyfin-web runs itself when a player stops: `onPlaybackStopped`, bound to that
+   player's `stopped` (`bindStopped`), resets the queue, fires `playbackstop` and clears the current player.
+   `noteHandoff` records a `playbackstop` whose `nextMediaType` is `Video` (`Events.trigger` calls listeners as
+   `(event, info)`, `utils/events.ts:41-48`); every later `playbackstop` replaces it. `staleHandoffPlayer` requires that
+   same player still current and local, not playing, and no player in `getPlayers()` holding an item, the current one
+   included (a starting player gets its item before `play()`, so a start in flight is never touched).
+   `clearStaleHandoff` then calls `events.trigger(player, 'stopped', [{}])` once per handoff, before any tap (a
+   capture-phase `click` listener on the document, registered ahead of the tile rule) and on every `viewshow`. It logs
+   one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
+   for `stopped`), and never retries that handoff. HI chose media of every kind: music and a second video after the
+   native one are covered too, not only stations. Verified on the emulator (station, details page Play, a second video by
+   tap, a library track) and on desktop (jellyfin-web's own video player: no clean-up, audio after video plays).
 
 Extras (card 8d), each an endpoint on `JellywaveWebController` behind the same access filter and a block in the header:
 
@@ -1118,7 +1141,9 @@ station's playback start, a switch to another station with stale replies dropped
 settle (card L11; never during a switch, never for another item or player, never for a non-station item), a tap on a
 station tile on the mobile layout (card A1: plays it with no details page, no restart of the playing or starting station,
 selection mode left alone, and jellyfin-web's own click everywhere a guard fails; the harness runs a tap through capture
-and bubble phases, and its stand-in grid handler runs the multi-select step first), the bar class
+and bubble phases, and its stand-in grid handler runs the multi-select step first), the clean-up after a native video
+(card A2: on a tap before any other handler and on a view change, once per handoff, never during a start, for a remote
+player or after a reported start; a stand-in for `onPlaybackStopped` and a fake `Events.trigger`), the bar class
 and CSS, our narrow-width Stop, the player rebinding on `playerchange`, stop and an
 unlisted item removing it, a plain stream's header (its shape, no SUB/WAVE route called, `javascript:` and `data:`
 websites never becoming an `href`, markup in notes shown literally, switching SUB/WAVE ↔ plain both ways, a kind change
