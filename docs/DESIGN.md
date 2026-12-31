@@ -1068,11 +1068,18 @@ The script (`Web/ui.js`) does five things:
    `clearStaleHandoff` then calls `events.trigger(player, 'stopped', [{}])` once per handoff, before any tap (a
    capture-phase `click` listener on the document, registered ahead of the tile rule), on every `viewshow`, and by itself
    `HANDOFF_SWEEP_MS` (30 s) after the handoff (HI's tablet test). The timed run is what removes jellyfin-web's playing
-   bar: it hides only on the player's own `playbackstop` or a new player's start (`nowPlayingBar.js:612-621`, `:649`),
-   `onPlaybackChanging` fires neither, and the native player reports nothing, so the old audio bar stayed with a live
-   pause button until the clean-up's `onPlaybackStopped` fired that `playbackstop`. The native video covers the page
-   while the timer runs; on the emulator a clean-up during native playback left the video playing and sent nothing to
-   the server. A later `playbackstop` cancels the timer, a new handoff restarts it, and every guard still applies. It logs
+   bar: it hides on the player's own `playbackstop` (`nowPlayingBar.js:612-622`), on a new player's start (`:649`) or on a
+   player change (`:683-698`). `onPlaybackChanging` fires none of them, and the native player reports nothing, so the old
+   audio bar stayed with a live pause button until the clean-up's `onPlaybackStopped` fired that `playbackstop` and
+   removed the current player. A native video of 30 s or more covers the page while the timer runs; after a shorter
+   clip, or backing out early, the bar shows until the timer or a tap or view change from 10 s on. On the emulator a
+   clean-up during native playback left the video playing and sent nothing to the server (the handoff already cleared
+   the stream, so `onPlaybackStopped` skips `reportPlayback`). A later `playbackstop` cancels the timer, a new handoff
+   restarts it, and every guard still applies. The timed run is one shot like the others (HI: once per video):
+   `HANDOFF_SWEEP_MS` must stay longer than `HANDOFF_SETTLE_MS`, or the settle guard refuses its only try. A start slower
+   than 30 s (the slow starts above) is now touched without a tap. After the timed run, a "Play On" of audio from
+   another client during a native video starts web audio over the video, the same as upstream when nothing played
+   before the native video (HI chose to note this). It logs
    one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
    for `stopped`), and never retries that handoff. HI chose media of every kind: music and a second video after the
    native one are covered too, not only stations. Limits: before the timed run, a play started without a tap or a view

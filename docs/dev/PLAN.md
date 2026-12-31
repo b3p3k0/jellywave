@@ -3508,5 +3508,11 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   run, and the clean-up's `playbackstop` hid it at the first view change. Fix: the same guarded clean-up also runs by
   itself 30 s after the handoff. Emulator: back from a 38 s native video with no view change, no bar, current player
   clear, the station plays afterwards; a clean-up during native playback left the video playing.
-- **Open.** RA check of the timed clean-up; test host redeploy (HI); HI device check of the bar; PR and merge (HI); the
-  optional #8900 comment (HI).
+- **RA check of the timed clean-up (after an unplanned reboot, a fresh RA): accept.** Server, media session and
+  native notification untouched by a run during native playback; the web client's timer finds jellyfin-web's video
+  player current or the handoff replaced. Suggested, all taken: web-client timer scenarios; pin the one shot (HI: once
+  per video; the RA's `setInterval` mutant survived and now fails); DESIGN on slow starts, short clips and (HI) a
+  "Play On" after the timed run. Nits taken: the bar's other hide paths, "a normal start's" round trip, the
+  sweep-above-settle constraint, line ranges.
+- **Open.** Test host deploy of the final build (HI; the earlier run did not reach the test host); HI device check of the
+  bar; PR and merge (HI); the optional #8900 comment (HI).

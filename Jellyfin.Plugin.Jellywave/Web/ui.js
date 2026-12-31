@@ -126,9 +126,11 @@
        the PlaybackInfo round trip, or for a URL item only when play() resolves), so it is left alone. A video in the
        app's own player normally takes longer than this to open, play and close again. */
     var HANDOFF_SETTLE_MS = 10000;
-    /* Card A2, tablet test: jellyfin-web's playing bar hides only on the player's own playbackstop (nowPlayingBar.js
-       :612-621), which only the clean-up fires, so the clean-up also runs by itself this long after the handoff, while
-       the native video covers the page; well past any start's PlaybackInfo round trip. Every guard still applies. */
+    /* Card A2, tablet test: jellyfin-web's playing bar hides on the player's own playbackstop (nowPlayingBar.js
+       :612-622) or a player change (:683-698); a handoff to the native player fires neither and the clean-up fires both,
+       so the clean-up also runs by itself this long after the handoff, while a native video that long covers the page;
+       well past a normal start's PlaybackInfo round trip. Every guard still applies. It is one shot (HI: once per
+       video), so it must stay longer than HANDOFF_SETTLE_MS, or the settle guard refuses its only try. */
     var HANDOFF_SWEEP_MS = 30000;
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
@@ -1480,7 +1482,7 @@
 
     /* Card A2 (HI 2026-12-31): play again after a video in the Android app's own player. jellyfin-web 12.4, when something
        else starts, stops the current player and clears its item but leaves it current until the new player reports its
-       start (playbackmanager.js onPlaybackChanging, ~:3615-3640; onPlaybackStarted sets the new one). jellyfin-android
+       start (playbackmanager.js onPlaybackChanging, :3614-3650; onPlaybackStarted sets the new one). jellyfin-android
        2.7.3's native video player manages its own playlist and reports to the server from Kotlin, never to the page
        (assets/native/ExoPlayerPlugin.js fires no event; PlayerViewModel.kt reportPlaybackStopped), so it never becomes
        current and nothing clears the old one. The next play of anything then reads currentItem(oldPlayer).ServerId in
@@ -1497,8 +1499,9 @@
        still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. It runs on a tap
        or a view change, and by itself HANDOFF_SWEEP_MS after the handoff: the player's own playbackstop that the clean-up
        fires is what hides jellyfin-web's playing bar, which otherwise stays with a live pause button (HI's tablet test).
-       Limits: before the timed run, a play started without a tap or a view change (a "Play On" from another client) still
-       fails; and a stale jellyfin-web video player is never cleaned, because its isPlaying stays true in 12.4. Upstream:
+       The timed run is one shot, like the others. Limits: before the timed run, a play started without a tap or a view
+       change (a "Play On" from another client) still fails; a start slower than HANDOFF_SWEEP_MS is touched without a
+       tap; and a stale jellyfin-web video player is never cleaned, because its isPlaying stays true in 12.4. Upstream:
        jellyfin/jellyfin-web#8900. */
     function noteHandoff(info) {
         if (state.handoffTimer) { clearTimeout(state.handoffTimer); state.handoffTimer = null; }

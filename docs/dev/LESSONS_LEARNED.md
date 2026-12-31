@@ -603,3 +603,7 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   again, HI noticed the stale playing bar that had always been there after a native video. Ask what else listens for the
   state you repair (here the bar listens on the player, not the manager), and whether your repair runs early enough for
   what the user sees first.
+- (RA re-check) A timer bolted onto a once-only action needs its own once-only test: the harness passed a `setInterval`
+  version of the one-shot timer because no scenario waited a second period after a guard cleared.
+- (deploy) "Deployed" is a claim to check, not a result: the checksum on the test host after the reboot showed the
+  earlier build, so HI's tablet pass belonged to that build. Check the host before reading a device test.
