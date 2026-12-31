@@ -126,6 +126,10 @@
        the PlaybackInfo round trip, or for a URL item only when play() resolves), so it is left alone. A video in the
        app's own player normally takes longer than this to open, play and close again. */
     var HANDOFF_SETTLE_MS = 10000;
+    /* Card A2, tablet test: jellyfin-web's playing bar hides only on the player's own playbackstop (nowPlayingBar.js
+       :612-621), which only the clean-up fires, so the clean-up also runs by itself this long after the handoff, while
+       the native video covers the page; well past any start's PlaybackInfo round trip. Every guard still applies. */
+    var HANDOFF_SWEEP_MS = 30000;
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
@@ -169,7 +173,8 @@
         playing: freshPlaying(),
         boundPlayer: null,
         tapPending: null,   // card A1: { id, at } of the last tile tap that started a play (see TAP_PENDING_MS)
-        handoff: null   // card A2: { player } after jellyfin-web handed playback to a video player that has not reported since
+        handoff: null,   // card A2: { player, at } after jellyfin-web handed playback to a video player that has not reported since
+        handoffTimer: null   // card A2: the timed clean-up for that handoff (HANDOFF_SWEEP_MS)
     };
     /* Live collections, so the DOM-change check is a length read instead of a document query. */
     var listContainers = document.getElementsByClassName('itemsContainer');
@@ -1489,12 +1494,21 @@
        cannot tell; RA finding), that same player still current and local, not playing, and no registered player holding
        an item, the current one included. HI chose media of every kind, so this does not look at stations: a music track or
        a second video after the native one fails the same way. The clean-up is tried once per handoff; if the player is
-       still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. Limits: it runs
-       on a tap or a view change only, so a play started any other way first (a "Play On" from another client) still
+       still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. It runs on a tap
+       or a view change, and by itself HANDOFF_SWEEP_MS after the handoff: the player's own playbackstop that the clean-up
+       fires is what hides jellyfin-web's playing bar, which otherwise stays with a live pause button (HI's tablet test).
+       Limits: before the timed run, a play started without a tap or a view change (a "Play On" from another client) still
        fails; and a stale jellyfin-web video player is never cleaned, because its isPlaying stays true in 12.4. Upstream:
        jellyfin/jellyfin-web#8900. */
     function noteHandoff(info) {
+        if (state.handoffTimer) { clearTimeout(state.handoffTimer); state.handoffTimer = null; }
         state.handoff = info && info.player && info.nextMediaType === MEDIA_VIDEO ? { player: info.player, at: Date.now() } : null;
+        if (state.handoff) {
+            state.handoffTimer = setTimeout(function () {
+                state.handoffTimer = null;
+                clearStaleHandoff();
+            }, HANDOFF_SWEEP_MS);
+        }
     }
 
     function staleHandoffPlayer() {
