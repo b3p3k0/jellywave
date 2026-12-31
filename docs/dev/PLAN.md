@@ -3442,4 +3442,18 @@ Branch `android-tap-to-play` off main 04eeb79. Plan reviewed by HI in session be
   - Desktop (snap Chromium headless, `layout-desktop`): a real mouse click on a station tile opens the details page.
   - Harness 599 passed; 14 mutants (one per guard, plus capture phase, stopPropagation, preventDefault, the
     no-restart check and the rejection catch) each killed by a named check.
-- **Open.** RA review; test host deploy (HI runs the script); HI device check on the tablet; PR and merge (HI).
+- **RA review (separate agent): accept**, no Blocker or Required. MI took every item:
+  - Suggested 1, repeat taps during start-up: a pending tap (10 s) ignores a second tap on the same tile until
+    `playbackstop`, a failed start or a session change; once it plays, the "already playing" check answers.
+  - Suggested 2, selection mode: its own guard (`.selectionCommandsPanel`, `.itemSelectionPanel`), so it no longer
+    rests on the panel's overlay geometry.
+  - Suggested 3, List view: documented as keeping the details page (covering `.listItem` would be a scope change; HI
+    may ask for it later).
+  - Nits: server id and Guid-spelling scenarios, DESIGN wording (a subset of jellyfin-web's Play; the multi-select
+    step), a faithful `stopImmediatePropagation`, a try/catch wrapper.
+  - A clear on `playbackstart` was dropped as redundant (its mutant survived and could not be told apart).
+  - Result: harness 616 passed; 25 mutants, all killed.
+- **Emulator recheck of the review round** (build `dd4bcc44…`): three taps 0.4 s apart gave one ffmpeg start and one
+  "started playback"; a long press started selection mode and a tap then toggled selection without playing; after
+  leaving selection a tap played.
+- **Open.** Test host deploy (HI runs the script); HI device check on the tablet; PR and merge (HI).

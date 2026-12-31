@@ -561,3 +561,14 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   unprivileged user namespaces); the snap Chromium runs headless with its sandbox and `--remote-debugging-port`, its
   profile under `~/snap/chromium/common/`. In the software-rendered emulator, coming back to the app from another
   activity left the WebView black; a force-stop and relaunch recovered it (sign-in kept).
+- (review round) Taking over a tap removes the host's feedback with it. The details page used to answer a tap at
+  once; a play takes a second or more to show anything, so people tap again, and each tap would have restarted the
+  stream. When a rule replaces what the host shows, ask what the user sees between the tap and the result, and guard
+  the repeat.
+- (review round) A guard that holds because of the host's CSS is not a guard. Selection mode was safe only because
+  jellyfin-web's selection panel covers the whole card, so the tap's target never reached the image link. Name the
+  state (`.selectionCommandsPanel`, `.itemSelectionPanel`) and check it, and model the host's own first step
+  (`multiSelect.onContainerClick`) in the stand-in handler.
+- (review round) An extra reset that no test can tell apart is a reason to read the paths, not to write a test that
+  pretends. The pending tap's clear on `playbackstart` survived its mutant because the "already playing" check and
+  `playbackstop` already cover every way in and out; it was removed.

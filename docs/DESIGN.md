@@ -1018,21 +1018,29 @@ The script (`Web/ui.js`) does four things:
    `overlayMoreButton: true` and the default action `link` (`list.js:560-573`); on the mobile layout a card then gets
    only the ⋮ overlay (`cardBuilder.js:828-848`), while desktop gets a hover Play (`:984-1005`). The image is
    `<a class="cardImageContainer … itemAction" data-action="link">` and the name under it a
-   `textActionButton` link with the same `data-id`; `emby-itemscontainer` handles clicks in the bubble phase through
-   `shortcuts.onClick`, which sends `link` to `appRouter.showItem` (`shortcuts.js:244-250, 404-424`).
+   `textActionButton` link with the same `data-id`; `emby-itemscontainer` handles clicks in the bubble phase, first
+   through `multiSelect.onContainerClick` (while items are selected it toggles the card's selection or swallows the tap,
+   `emby-itemscontainer.js:18-27`, `multiSelect.js:404-419`), then through `shortcuts.onClick`, which sends `link` to
+   `appRouter.showItem` (`shortcuts.js:244-250, 404-424`).
    `onTileTap` is a capture-phase `click` listener on the document, so it runs before that handler, and takes the tap
    only when all of these hold: `html.layout-mobile` (read at tap time; `layoutManager.js:8-14`); the closest
-   `.itemAction` has `data-action="link"`; it sits in a `.card[data-id]` and has no `data-id` of its own or the card's
-   (a footer link to another item is not the tile); a playback manager exists and the session holds (checked before the
+   `.itemAction` has `data-action="link"`; it sits in a `.card[data-id]`; selection mode is off (no
+   `.selectionCommandsPanel` in the document and no `.itemSelectionPanel` in the card, `multiSelect.js:109-138`: a
+   guard of its own, because today only the panel's full-card overlay keeps the tap off the image); the link has no
+   `data-id` of its own or the card's (a footer link to another item is not the tile); a playback manager exists and the session holds (checked before the
    lookup, so another user's list never decides); the card's grid is `.itemsContainer[data-parentid]` with the tile's
    channel id; the card's item is a listed station, either kind. Then it prevents the default and stops propagation;
-   the station already current is left playing (no restart), any other gets `playbackManager.play({ ids: [itemId],
-   serverId })`, the call jellyfin-web's own Play makes (`shortcuts.js:262-275`), and the existing `playbackstart` path
-   places the header. A rejected or throwing play is logged as a warning. Any failed guard leaves the tap to
+   the station already current is left playing (no restart), and so is one this page asked to start less than
+   `TAP_PENDING_MS` (10 s) ago (a stream takes a second or more to start with nothing on screen meanwhile, so people tap
+   again; the window ends early on `playbackstop`, a failed start and a session change). Any other gets
+   `playbackManager.play({ ids: [itemId], serverId })` with the card's `data-serverid` (else the client's), a subset of
+   jellyfin-web's own Play (`shortcuts.js:262-275` also checks `canPlay` and passes a start position and sort options,
+   none of which matter for one live item), and the existing `playbackstart` path places the header. A rejected or
+   throwing play, or any throw in the rule, is logged as a warning. Any failed guard leaves the tap to
    jellyfin-web, so a markup change in a later jellyfin-web falls back to the details page, not to a dead tile.
    Desktop and TV keep the details page (HI: mobile only; desktop has the hover Play). Out of scope: a station opened
    from search, favourites, a home row or "More like this" still opens its details page, and Play there still stays
-   on it.
+   on it; the tile page's List view (`listview.js`, `.listItem` rows, no `.card`) keeps the details page too.
 
 Extras (card 8d), each an endpoint on `JellywaveWebController` behind the same access filter and a block in the header:
 
@@ -1108,8 +1116,9 @@ against a fake DOM, a fake `ApiClient` whose answers stay pending until a scenar
 `playbackManager`, `events`, timers and clock: no header while idle or while an unlisted item plays, the header on a
 station's playback start, a switch to another station with stale replies dropped, a pause becoming a stop after the
 settle (card L11; never during a switch, never for another item or player, never for a non-station item), a tap on a
-station tile on the mobile layout (card A1: plays it with no details page, no restart of the playing station, and
-jellyfin-web's own click everywhere a guard fails; the harness runs a tap through capture and bubble phases), the bar class
+station tile on the mobile layout (card A1: plays it with no details page, no restart of the playing or starting station,
+selection mode left alone, and jellyfin-web's own click everywhere a guard fails; the harness runs a tap through capture
+and bubble phases, and its stand-in grid handler runs the multi-select step first), the bar class
 and CSS, our narrow-width Stop, the player rebinding on `playerchange`, stop and an
 unlisted item removing it, a plain stream's header (its shape, no SUB/WAVE route called, `javascript:` and `data:`
 websites never becoming an `href`, markup in notes shown literally, switching SUB/WAVE ↔ plain both ways, a kind change
