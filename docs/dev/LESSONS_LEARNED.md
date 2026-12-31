@@ -593,3 +593,9 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - A repair that claims success needs to check the result. The mutant that dropped the "tried once" reset survived until
   the code verified that the current player had actually changed; a jellyfin-web that stops listening for `stopped`
   would otherwise have logged "cleared" on every tap.
+- (review round) "No item anywhere" is not "nothing starting". jellyfin-web records the old player's stop before the new
+  player has its item (that waits for PlaybackInfo), so for a moment a legitimate start looks exactly like the stale
+  state. When a guard reads state that a host builds in steps, list the steps with their order and ask which state each
+  one leaves; the window between two steps is where a state-only guard lies.
+- (review round) Search upstream before drafting a report: jellyfin-web#8900 already had the cause, a confirmation and
+  a workaround. Link it from the docs instead of filing a duplicate.

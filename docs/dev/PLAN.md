@@ -3490,4 +3490,13 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   episode → back → Play on the same page (a second video by tap): plays; Tone → episode → back → Tone: plays; console:
   one clean-up line per handoff, no exceptions. Desktop (snap Chromium headless): Tone → episode in jellyfin-web's own
   player → back → Tone plays, no clean-up line.
-- **Open.** RA review; test host deploy (HI runs the script); HI device check; upstream issue draft; PR and merge (HI).
+- **Upstream.** Already reported as jellyfin/jellyfin-web#8900 (open, bug, 2026-11-27, same cause; a second user
+  confirmed videos fail too). No new issue (a duplicate); README and DESIGN link it. MI drafted an optional comment for HI.
+- **RA review (separate agent): revise**, one Required, no Blocker. Required: "never during a start" was false, because
+  the new player gets its item only after PlaybackInfo, so a tap in that window passed every guard (in a mixed queue it
+  would reset the queue). A visibility signal was tried on the emulator first (the page stays visible under the native
+  player, so none); fix: the handoff must be `HANDOFF_SETTLE_MS` (10 s) old. Suggested, all taken: a faithful
+  `onPlaybackStopped` stand-in (the RA's error-string mutant now fails), an honest web-video scenario, the limits in
+  DESIGN. Nits: line numbers. Result: harness 645 passed; 17 A2 mutants and the A1 set, all killed.
+- **Open.** Emulator recheck of the review round; test host deploy (HI runs the script); HI device check; PR and merge
+  (HI); the optional #8900 comment (HI).
