@@ -2883,7 +2883,7 @@ async function staleAfterVideo(p) {
   await p.serve();
   await playStation(p, 'item-live');
   await p.handoff('Video');   // the episode went to the native player, which reports nothing
-  await p.advance(10000);   // HANDOFF_SETTLE_MS: a native video always lasts longer
+  await p.advance(10000);   // HANDOFF_SETTLE_MS: a native video normally lasts longer
 }
 
 scenario('A2 after a native video, a tap anywhere runs jellyfin-web\'s clean-up first, then the tile plays', async () => {
@@ -3004,6 +3004,7 @@ scenario('A2 only a handoff to video counts', async () => {
     await p.serve();
     await playStation(p, 'item-live');
     await p.handoff(next);
+    await p.advance(10000);   // past HANDOFF_SETTLE_MS, so only the media type can hold it back
     await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
     await p.viewshow();
     check(p.cleanups === 0, 'A2 nextMediaType ' + String(next) + ': no clean-up');

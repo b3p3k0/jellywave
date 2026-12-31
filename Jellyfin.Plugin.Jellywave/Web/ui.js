@@ -124,7 +124,7 @@
     var MEDIA_VIDEO = 'Video';
     /* Card A2 review: a handoff younger than this may be a start still in flight (the new player gets its item only after
        the PlaybackInfo round trip, or for a URL item only when play() resolves), so it is left alone. A video in the
-       app's own player always takes longer than this to open, play and close again. */
+       app's own player normally takes longer than this to open, play and close again. */
     var HANDOFF_SETTLE_MS = 10000;
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';

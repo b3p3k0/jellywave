@@ -566,7 +566,7 @@ seconds. These limits do not cover audio (see [Known limitations](#known-limitat
   and then a video in the app's own video player used to fail silently (a spinner, then nothing), music
   included. The app's player never tells the web page that the video started or ended. With the station
   page installed, Jellywave cleans this up on your next tap or page change, so playback works again (from
-  about 10 seconds after the video started; a tap sooner than that still fails once). Without the station
+  about 10 seconds after the video started; taps sooner than that still fail). Without the station
   page the problem stays; restarting the app clears it. Jellyfin tracks the bug as
   [jellyfin-web#8900](https://github.com/jellyfin/jellyfin-web/issues/8900).
 

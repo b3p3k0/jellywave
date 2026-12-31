@@ -1061,8 +1061,10 @@ The script (`Web/ui.js`) does five things:
    player in `getPlayers()` holding an item, the current one included. The age is what keeps it off a start in flight
    (RA finding): the new player gets its item only after the PlaybackInfo round trip (:2768), or for a URL item only when
    `play()` resolves, so in that window the old player looks exactly as stale as after a native video; a tap there would
-   reset the queue a mixed playlist was starting its video from. A native video always takes longer than 10 s to open,
-   play and close; if someone backs out sooner and taps at once, that tap fails as before and the next one works.
+   reset the queue a mixed playlist was starting its video from. A native video normally takes longer than 10 s to open,
+   play and close; if someone backs out sooner, taps within the 10 s fail as before and the first one after works. A start
+   slower than 10 s (a Live TV tuner, a slow YouTube iframe) can still be touched: for a single item that is one extra
+   `playbackstop` before the new player takes over; losing a queue needs a mixed queue whose video starts that slowly.
    `clearStaleHandoff` then calls `events.trigger(player, 'stopped', [{}])` once per handoff, before any tap (a
    capture-phase `click` listener on the document, registered ahead of the tile rule) and on every `viewshow`. It logs
    one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
