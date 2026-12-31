@@ -448,6 +448,11 @@ What users who can see the tile get, in the web client and the Android app:
 - **The header follows playback.** Start another station and the header switches to it. Stop and the
   header goes. Nothing playing: no header. There is no station picker: to see another station's header,
   play that station.
+- **Tap a station to play it on phones, tablets and the Android app.** On the tile's page a tap on a
+  station's picture or name starts it and the header appears above the grid. Tapping the station that is
+  already playing leaves it playing. ⋮ still opens Jellyfin's menu. On a computer a click still opens the
+  station's details page; use the Play button that shows on the picture. A station opened from search or a
+  home row still opens its details page.
 - **SUB/WAVE stations, per station:** a like button with that station's count, lyrics, today's schedule
   in the station's time zone, recently played tracks, and a request box. What the station turns off
   stays hidden. While a SUB/WAVE station plays, the playing bar, the item's card and the browser's media
