@@ -3026,6 +3026,58 @@ scenario('A2 a failing clean-up is logged and the tap still reaches jellyfin-web
   check(p.jf.length === 1 && p.jf[0].action === 'menu' && ev.defaultPrevented, 'A2 jellyfin-web still handles the tap');
 });
 
+// Card A2, tablet test (HI 2026-12-31): jellyfin-web's playing bar hides only on the player's own playbackstop or a new
+// player's start (nowPlayingBar.js:612-621, :649), so after a handoff to the native player the old audio bar stayed, with
+// a live pause button, until the first tap or view change ran the clean-up. The clean-up now also runs by itself
+// HANDOFF_SWEEP_MS after the handoff (the native video covers the page meanwhile), with every guard as before.
+scenario('A2 30 s after the handoff the clean-up runs by itself, without a tap', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  await p.advance(29000);
+  check(p.cleanups === 0, 'A2 nothing by itself before 30 s');
+  await p.advance(1000);
+  check(p.cleanups === 1 && p.pm.getCurrentPlayer() === null, 'A2 at 30 s the stale player is cleaned up (its own playbackstop hides jellyfin-web\'s bar)');
+  check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1 && p.warnings.length === 0, 'A2 one info line, no warning');
+  await p.advance(60000);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 nothing more afterwards');
+});
+
+scenario('A2 the timed clean-up keeps every guard, and a later stop cancels it', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  p.videoPlayer.item = 'episode';   // a start that takes longer than 30 s to get its item
+  await p.advance(30000);
+  check(p.cleanups === 0, 'A2 a player holding an item at 30 s: no clean-up');
+  p.videoPlayer.item = null;
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 (the handoff was kept: the next tap cleans up)');
+
+  const q = await open(mobile());
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video');
+  await q.advance(5000);
+  (q.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: q.pm.player, nextItem: null, nextMediaType: null }));
+  await q.advance(60000);
+  check(q.cleanups === 0 && q.triggers.length === 0, 'A2 a playbackstop without a video next, before 30 s: the timed clean-up never fires');
+
+  const r = await open(mobile());
+  await r.serve();
+  await playStation(r, 'item-live');
+  await r.handoff('Video');
+  await r.advance(20000);
+  await r.handoff('Video');   // a second handoff restarts the wait
+  await r.advance(20000);
+  check(r.cleanups === 0, 'A2 a new handoff restarts the 30 s');
+  await r.advance(10000);
+  check(r.cleanups === 1, 'A2 and the clean-up runs 30 s after the newest one');
+});
+
 (async () => {
   for (const [name, fn] of scenarios) {
     try { await fn(); } catch (e) { failures++; console.log('FAIL ' + name + ': ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e)); }
