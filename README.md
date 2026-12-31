@@ -562,14 +562,20 @@ seconds. These limits do not cover audio (see [Known limitations](#known-limitat
   tile, the station list and playback work.
 - **The station page relies on jellyfin-web internals** that can move between releases. It is then meant
   to do nothing rather than break the client.
-- **Android app: playing after a video.** In the Jellyfin Android app (2.7.3), playing anything after audio
-  and then a video in the app's own video player used to fail silently (a spinner, then nothing), music
-  included. The app's player never tells the web page that the video started or ended. With the station
-  page installed, Jellywave cleans this up 30 seconds after the video started, or on your next tap or page
-  change from 10 seconds on, so playback works again and the stale playing bar goes away (taps within the
-  first 10 seconds still fail). Without the station
-  page the problem stays; restarting the app clears it. Jellyfin tracks the bug as
-  [jellyfin-web#8900](https://github.com/jellyfin/jellyfin-web/issues/8900).
+- **Android app: after a video in the app's own player.** In the Jellyfin Android app (2.7.3), audio
+  followed by a video in the app's own video player leaves the web page stuck on the old audio player.
+  The app's player never tells the page that the video started or ended. Jellyfin tracks the bug as
+  [jellyfin-web#8900](https://github.com/jellyfin/jellyfin-web/issues/8900). Without the station page:
+  - The next play of anything (a station, a song, another video) fails silently: a spinner, then nothing.
+  - The old playing bar stays, with a pause button and nothing playing.
+  - Restarting the app clears both.
+
+  With the station page installed, Jellywave clears the stuck player **30 seconds after the video
+  started**, or on your first tap or page change from **10 seconds** on, whichever comes first. What you
+  may still see:
+  - **Back from a video in under 30 seconds:** the old playing bar can still show until 30 seconds have
+    passed since the video started, or until you tap or change page. It then goes away.
+  - **A tap within the first 10 seconds** of starting the video still fails. Tap again.
 
 ## Tested on
 
