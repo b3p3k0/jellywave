@@ -539,3 +539,36 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   4 MB download every poll and a station could stall the poll's writes with a new address per title.
 - (review round) A state that clears on failure makes the image flap: one slow title read swapped the cover for the logo
   and back, two downloads and two saves per hiccup. Keep the last good value through a failure.
+
+## Card A1: tap a station tile to play it, mobile layout (2026-12-31)
+
+- Read the client's real markup before modelling it. The plan left "text links" alone because they can point at other
+  items; the WebView showed that the name under a station tile is a link to the same item, so tapping the name would
+  still have opened the details page. Dump the live DOM (ids, classes, `data-*`) of the element a rule acts on, and
+  model the harness's fake card on that dump, not on the source's template strings.
+- Take an event before the host app does by listening in the capture phase on the document, not by rewriting the host's
+  attributes: no race with a grid that re-renders, nothing to restore, and a failed guard returns before touching the
+  event, so the host's own behaviour is the fallback. A fake DOM that calls every listener at once cannot show that
+  the phase matters; the harness now runs capture, target and bubble in order, and the "bubble phase instead of
+  capture" mutant fails 8 checks.
+- A wrapper app's debug build can be the inspection tool. jellyfin-android's libre-debug APK turns on WebView debugging
+  (`JellyfinApplication.kt`), so `adb forward` to `webview_devtools_remote_<pid>` plus a small Node 22 WebSocket script
+  reads the page, its console and element positions on the emulator; real `adb shell input tap` then gives real touch
+  events. The forward has to be redone after every app restart (new pid).
+- Prove "did not restart" from the server, not from the client: the Sessions API showed no play session id for this
+  client, but the server log has one PlaybackInfo and one ffmpeg start per real start.
+- Environment (this workstation): Playwright's headless Chromium dies with "No usable sandbox" (AppArmor blocks
+  unprivileged user namespaces); the snap Chromium runs headless with its sandbox and `--remote-debugging-port`, its
+  profile under `~/snap/chromium/common/`. In the software-rendered emulator, coming back to the app from another
+  activity left the WebView black; a force-stop and relaunch recovered it (sign-in kept).
+- (review round) Taking over a tap removes the host's feedback with it. The details page used to answer a tap at
+  once; a play takes a second or more to show anything, so people tap again, and each tap would have restarted the
+  stream. When a rule replaces what the host shows, ask what the user sees between the tap and the result, and guard
+  the repeat.
+- (review round) A guard that holds because of the host's CSS is not a guard. Selection mode was safe only because
+  jellyfin-web's selection panel covers the whole card, so the tap's target never reached the image link. Name the
+  state (`.selectionCommandsPanel`, `.itemSelectionPanel`) and check it, and model the host's own first step
+  (`multiSelect.onContainerClick`) in the stand-in handler.
+- (review round) An extra reset that no test can tell apart is a reason to read the paths, not to write a test that
+  pretends. The pending tap's clear on `playbackstart` survived its mutant because the "already playing" check and
+  `playbackstop` already cover every way in and out; it was removed.

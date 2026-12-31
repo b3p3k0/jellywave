@@ -3416,3 +3416,51 @@ R1 settings safety ─► R2a server tightening ─► R2b page ─► R3 CI/rel
     stays fixed and is shown read-only.
   - Check whether Jellyfin's own "LAN networks" (Dashboard → Networking) can be read and blocked automatically (~60%).
   - Its own PR and review (config schema and page change: both harnesses). To land before the next release tag.
+
+## Card A1: tap a station tile to play it, mobile layout (2026-12-31)
+
+Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process (page script behaviour; one card).
+Branch `android-tap-to-play` off main 04eeb79. Plan reviewed by HI in session before implementation.
+
+- **Report (HI).** Galaxy Tab S6 Lite, Android 14 / One UI 6.1, Jellyfin Android 2.7.3, server on Jellyfin 12.4: Live
+  Radio → tap a station → Jellyfin's details page → Play starts the stream but leaves the listener there; Back is
+  needed to reach the header.
+- **Cause (jellyfin-web v12.4 source, a fact).** On the mobile layout `list.js` cards get only the ⋮ overlay; a tap on
+  the image runs `appRouter.showItem`. Detail and line numbers in DESIGN, station page item 4. ⋮ → Play already
+  played without leaving the page.
+- **HI decisions.** A tap plays (no jump to the tile's page after Play on the details page); mobile layout only (desktop
+  keeps click → details page). Every plan lists its git steps explicitly (HI request, this card onwards).
+- **DA note.** The name under the tile is a link to the same item (read from the app's WebView), so it plays too; the
+  plan had excluded text links because they can point at other items, and a link to another item is still left alone.
+  The grid check uses the card's own `.itemsContainer` rather than `findChannelContainer`: same rule, no document query.
+- **Verification so far.**
+  - Emulator: AVD `TabS6Lite_api35` (1200×2000, 240 dpi, API 35, WebView 124), Jellyfin Android 2.7.3 libre-debug,
+    local Jellyfin 12.4. Baseline on main reproduced the report exactly.
+  - With the fix, portrait and landscape: a tile tap plays and stays on the page with the header (KEXP, SUB/WAVE demo,
+    XCSB); the name link plays (WRUW); a re-tap of the playing station started nothing (server log: one PlaybackInfo
+    and one ffmpeg start per tap); ⋮ opens Jellyfin's menu; the bar's Stop removes the header.
+  - Desktop (snap Chromium headless, `layout-desktop`): a real mouse click on a station tile opens the details page.
+  - Harness 599 passed; 14 mutants (one per guard, plus capture phase, stopPropagation, preventDefault, the
+    no-restart check and the rejection catch) each killed by a named check.
+- **RA review (separate agent): accept**, no Blocker or Required. MI took every item:
+  - Suggested 1, repeat taps during start-up: a pending tap (10 s) ignores a second tap on the same tile until
+    `playbackstop`, a failed start or a session change; once it plays, the "already playing" check answers.
+  - Suggested 2, selection mode: its own guard (`.selectionCommandsPanel`, `.itemSelectionPanel`), so it no longer
+    rests on the panel's overlay geometry.
+  - Suggested 3, List view: documented as keeping the details page (covering `.listItem` would be a scope change; HI
+    may ask for it later).
+  - Nits: server id and Guid-spelling scenarios, DESIGN wording (a subset of jellyfin-web's Play; the multi-select
+    step), a faithful `stopImmediatePropagation`, a try/catch wrapper.
+  - A clear on `playbackstart` was dropped as redundant (its mutant survived and could not be told apart).
+  - Result: harness 616 passed; 25 mutants, all killed.
+- **Emulator recheck of the review round** (build `dd4bcc44…`): three taps 0.4 s apart gave one ffmpeg start and one
+  "started playback"; a long press started selection mode and a tap then toggled selection without playing; after
+  leaving selection a tap played.
+- **Test host (2026-12-31).** Build `dd4bcc44…` installed by HI with `local/deploy-test-build.sh`; MI checked the
+  installed checksum, the restart log (Jellywave and File Transformation 3.0.3.0 loaded, station page registered, no
+  Jellywave warnings) and the served `ui.js?v=a49620d24ea4` before the device check.
+- **HI device check, Galaxy Tab S6 Lite, Jellyfin Android 2.7.3: all 9 steps pass** (after Clear cache): a tap on a
+  picture plays and the card shows on the same page; a re-tap and a tap during start-up change nothing; another
+  station switches; the name plays; ⋮ and Back as before; long press selects without playing; landscape; Stop.
+- **HI decision.** The List view keeps the details page (no follow-up card).
+- **Accepted 2026-12-31 (MI, after the separate RA's accept and HI's device pass).** Open: push, PR and merge (HI).
