@@ -341,7 +341,8 @@ async function open(options) {
   const navigator = { mediaSession: { metadata: null } };
   const URLs = { createObjectURL: () => 'blob:' + (++env.blobs), revokeObjectURL: u => env.revoked.push(u) };
   class MutationObserver { constructor(cb) { env.observers.push(cb); } observe() {} }
-  const consoleProxy = { warn: (...a) => env.warnings.push(a.map(String).join(' ')), log: () => {}, error: (...a) => env.warnings.push(a.map(String).join(' ')) };
+  env.infos = [];
+  const consoleProxy = { warn: (...a) => env.warnings.push(a.map(String).join(' ')), log: () => {}, info: (...a) => env.infos.push(a.map(String).join(' ')), error: (...a) => env.warnings.push(a.map(String).join(' ')) };
   Object.assign(env, { client, pm, window, navigator, events });
 
   new Function('window', 'document', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'navigator', 'MutationObserver', 'URL', 'console', source)(   // eslint-disable-line no-new-func
@@ -2890,6 +2891,7 @@ scenario('A2 after a native video, a tap anywhere runs jellyfin-web\'s clean-up 
   check(p.cleanups === 1 && p.triggers.filter(t => t.name === 'stopped' && t.target === p.pm.player).length === 1, 'A2 stopped is triggered once on the stale player');
   check(currentAtJellyfin === null, 'A2 before jellyfin-web\'s own handler sees the tap, the current player is cleared');
   check(p.warnings.length === 0, 'A2 no warning');
+  check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1, 'A2 one info line in the console says what happened');
   await p.tap(p.card('item-two'));
   check(playsOf(p).join() === playCall('item-two') && p.cleanups === 1, 'A2 the next tap plays the station; no second clean-up');
 });
