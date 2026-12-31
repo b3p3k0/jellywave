@@ -303,7 +303,7 @@ async function open(options) {
   // player keeps the audio player current with no item.
   const pm = {
     current: opts.playing || null, isPlayingNow: true, pausedNow: false, plays: [], stops: 0, stoppedPlayers: [], player: { name: 'html', isLocalPlayer: true },
-    forcedPlayer: undefined, extraPlayers: [],
+    forcedPlayer: undefined, extraPlayers: [], syncPlayEnabled: !!opts.syncPlay,
     getCurrentPlayer() { if (this.forcedPlayer !== undefined) { return this.forcedPlayer; } return this.current ? this.player : null; },
     getPlayers() { return [this.player].concat(this.extraPlayers); },
     isPlaying(p) { if (p && p !== this.player) { return !!p.playing; } return this.isPlayingNow; },
@@ -337,6 +337,11 @@ async function open(options) {
     ApiClient: client,
     MediaMetadata: class { constructor(o) { Object.assign(this, o); } }
   };
+  // Card A2: the Android app's NativePlayer bridge (bridge/NativePlayer.kt, @JavascriptInterface isEnabled: the app's
+  // own video player is on). opts.nativePlayer: true, false, or 'throws'; left out, the page has no bridge (web client).
+  if (opts.nativePlayer !== undefined) {
+    window.NativePlayer = { isEnabled() { if (opts.nativePlayer === 'throws') { throw new Error('bridge gone'); } return opts.nativePlayer; } };
+  }
   Object.defineProperty(window, 'localStorage', { get() { env.storageUses++; return { getItem: () => null, setItem: () => {} }; } });
   const navigator = { mediaSession: { metadata: null } };
   const URLs = { createObjectURL: () => 'blob:' + (++env.blobs), revokeObjectURL: u => env.revoked.push(u) };
@@ -421,8 +426,9 @@ async function open(options) {
   // the current player, clears its item, binds 'stopped' again and fires playbackstop with the next item's media type;
   // it does not clear the current player. info.player is the old player.
   env.videoPlayer = { name: 'Html Video Player', isLocalPlayer: true, item: null, playing: false };
-  env.exoPlayer = { name: 'ExoPlayer', isLocalPlayer: true, item: null, playing: false };
-  pm.extraPlayers.push(env.videoPlayer, env.exoPlayer);
+  env.exoPlayer = { name: 'ExoPlayer', id: 'exoplayer', isLocalPlayer: true, item: null, playing: false };
+  pm.extraPlayers.push(env.videoPlayer);
+  if (!opts.noExoPlayer) { pm.extraPlayers.push(env.exoPlayer); }
   env.handoff = async nextMediaType => {
     const old = pm.getCurrentPlayer();
     pm.forcedPlayer = old;   // stays current
@@ -3104,6 +3110,72 @@ scenario('A2 web client: the timer never cleans up after jellyfin-web\'s own vid
   q.pm.forcedPlayer = q.pm.player;   // even if the old audio player were current again with no item
   await q.advance(60000);
   check(q.cleanups === 0 && q.triggers.length === 0, 'A2 web video stopped at 5 s: its playbackstop cancelled the timer');
+});
+
+// Card A2, HI 2026-12-31 (after the tablet and phone pass of the 30 s run): a quick look at a video and back still left
+// the bar for up to 30 s. In the Android app with its own video player on and SyncPlay off, jellyfin-web hands every
+// full-screen video to that player (ExoPlayerPlugin.canPlayItem), which gets its own item list, so the start the 10 s
+// guard protects (jellyfin-web's own video player) is not happening. There: a 3 s guard and the timed run at 5 s.
+const appPlayer = o => mobile(Object.assign({ nativePlayer: true }, o || {}));
+
+scenario('A2 app player on: the clean-up runs by itself 5 s after the handoff, once', async () => {
+  const p = await open(appPlayer());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  await p.advance(4900);
+  check(p.cleanups === 0, 'A2 app player: nothing by itself before 5 s');
+  await p.advance(100);
+  check(p.cleanups === 1 && p.pm.getCurrentPlayer() === null, 'A2 app player: at 5 s the stale player is cleaned up');
+  check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1 && p.warnings.length === 0, 'A2 app player: one info line, no warning');
+  await p.advance(60000);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 app player: once per video');
+});
+
+scenario('A2 app player on: a tap or a view change from 3 s on cleans up; sooner, nothing', async () => {
+  const p = await open(appPlayer());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  await p.advance(2900);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.viewshow();
+  check(p.cleanups === 0 && p.triggers.length === 0, 'A2 app player: within 3 s, no clean-up on a tap or a view change');
+  await p.advance(100);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 app player: from 3 s on, a tap cleans up');
+
+  const q = await open(appPlayer());
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video');
+  q.videoPlayer.item = 'episode';   // every other guard still holds at 5 s
+  await q.advance(5000);
+  check(q.cleanups === 0, 'A2 app player: a player holding an item at 5 s: no clean-up');
+});
+
+scenario('A2 the short timing needs the app player on, SyncPlay off and the app player registered', async () => {
+  const cases = [
+    ['app player off', { nativePlayer: false }],
+    ['no NativePlayer bridge (web client)', {}],
+    ['isEnabled throws', { nativePlayer: 'throws' }],
+    ['SyncPlay on', { nativePlayer: true, syncPlay: true }],
+    ['no app player registered', { nativePlayer: true, noExoPlayer: true }]
+  ];
+  for (const [name, o] of cases) {
+    const p = await open(mobile(o));
+    await p.serve();
+    await playStation(p, 'item-live');
+    await p.handoff('Video');
+    await p.advance(9900);
+    await p.viewshow();
+    check(p.cleanups === 0, 'A2 ' + name + ': the 10 s guard as before');
+    await p.advance(20000);
+    check(p.cleanups === 0, 'A2 ' + name + ': nothing by itself before 30 s');
+    await p.advance(100);
+    check(p.cleanups === 1 && p.warnings.length === 0, 'A2 ' + name + ': the timed run at 30 s as before');
+  }
 });
 
 (async () => {
