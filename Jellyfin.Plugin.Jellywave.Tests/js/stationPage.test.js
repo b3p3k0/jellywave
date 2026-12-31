@@ -309,7 +309,7 @@ async function open(options) {
     isPlaying(p) { if (p && p !== this.player) { return !!p.playing; } return this.isPlayingNow; },
     paused() { return this.pausedNow; },
     currentItem(p) { if (p && p !== this.player) { return p.item ? { Id: p.item } : null; } return this.current ? { Id: this.current } : null; },
-    play(o) { this.plays.push(o); return Promise.resolve(); },
+    play(o) { this.plays.push(o); this.currentAtPlay = this.getCurrentPlayer(); return Promise.resolve(); },   // A2: what was current
     stop(player) { this.stops++; this.stoppedPlayers.push(player); (env.events.playbackstop || []).forEach(f => f()); this.isPlayingNow = false; this.pausedNow = false; }
   };
   // Events by target: env.events holds the playbackManager's (by name), env.targetHandlers everything else (players).
@@ -2894,6 +2894,24 @@ scenario('A2 after a native video, a tap anywhere runs jellyfin-web\'s clean-up 
   check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1, 'A2 one info line in the console says what happened');
   await p.tap(p.card('item-two'));
   check(playsOf(p).join() === playCall('item-two') && p.cleanups === 1, 'A2 the next tap plays the station; no second clean-up');
+});
+
+scenario('A2 a tile tap in the stale state: the clean-up runs before the tile rule starts the play', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  await p.tap(p.card('item-two'));
+  check(playsOf(p).join() === playCall('item-two') && p.pm.currentAtPlay === null, 'A2 when the tile rule calls play, nothing stale is current');
+});
+
+scenario('A2 a jellyfin-web that no longer cleans up on stopped: one try, one warning, no repeats', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  p.targetHandlers = p.targetHandlers.filter(h => h.name !== 'stopped');   // nobody listens for 'stopped' any more
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.viewshow();
+  check(p.triggers.filter(t => t.name === 'stopped').length === 1, 'A2 tried once for this handoff');
+  check(p.warnings.filter(w => w.includes('did not clear')).length === 1 && !p.infos.some(i => i.includes('cleared')), 'A2 one warning, and no claim that it cleared');
 });
 
 scenario('A2 a view change after the video also cleans up, once', async () => {

@@ -1478,11 +1478,13 @@
        onPlaybackChanging, throws before its rejection handler is attached, and playInternal's last catch only hides the
        spinner: no message, no request. The cure is the clean-up jellyfin-web runs itself when a player stops: its
        onPlaybackStopped, bound to that player's 'stopped' (bindStopped), resets the queue, fires playbackstop and clears the
-       current player. noteHandoff records the playbackstop that hands playback to a video; any playbackstart ends it (the new
-       player reported, as jellyfin-web's own video player does). staleHandoffPlayer then requires: that same player still
-       current and local, not playing, with no item, and no registered player holding an item (no start in flight anywhere:
-       jellyfin-web gives a starting player its item before play()). HI chose media of every kind, so this does not look at
-       stations: a music track or a second video after the native one fails the same way. */
+       current player. noteHandoff records the playbackstop that hands playback to a video, and every later playbackstop
+       replaces it (after jellyfin-web's own video player, which reports its start, the current player is that one, and its
+       stop fires playbackstop). staleHandoffPlayer then requires: that same player still current and local, not playing,
+       and no registered player holding an item, the current one included (no start in flight anywhere: jellyfin-web gives
+       a starting player its item before play()). HI chose media of every kind, so this does not look at stations: a music
+       track or a second video after the native one fails the same way. The clean-up is tried once per handoff; if the
+       player is still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. */
     function noteHandoff(info) {
         state.handoff = info && info.player && info.nextMediaType === MEDIA_VIDEO ? { player: info.player } : null;
     }
@@ -1494,10 +1496,9 @@
         var player = pm.getCurrentPlayer();
         if (!player || player !== handoff.player || !player.isLocalPlayer) { return null; }
         if (pm.isPlaying && pm.isPlaying(player)) { return null; }
-        if (pm.currentItem(player)) { return null; }
         var players = pm.getPlayers() || [];
         for (var i = 0; i < players.length; i++) {
-            if (players[i] && pm.currentItem(players[i])) { return null; }   // a start in flight: never interfere
+            if (players[i] && pm.currentItem(players[i])) { return null; }   // its own item, or a start in flight: never interfere
         }
         return player;
     }
@@ -1507,8 +1508,12 @@
         try {
             var player = staleHandoffPlayer();
             if (!player) { return; }
-            state.handoff = null;
+            state.handoff = null;   // once per handoff, whatever happens below
             state.deps.events.trigger(player, EVENT_STOPPED, [{}]);
+            if (state.deps.playbackManager.getCurrentPlayer() === player) {
+                console.warn('[Jellywave] the player left over from a video in another player did not clear; playback may not start');
+                return;
+            }
             console.info('[Jellywave] cleared the player left over from a video in another player, so playback works again');
         } catch (err) {
             console.warn('[Jellywave] player clean-up failed', err);
@@ -1570,7 +1575,6 @@
                 try { bindPlayer(); } catch (e) { console.warn('[Jellywave] player binding failed', e); }
             });
             deps.events.on(deps.playbackManager, 'playbackstart', function () {
-                state.handoff = null;   // card A2: the new player reported its start; nothing is stale
                 try { bindPlayer(); } catch (e) { console.warn('[Jellywave] player binding failed', e); }
                 // The list knows which items are stations, and their kind; a new station's item may be newer than our copy.
                 fetchStations(true).then(function () {
