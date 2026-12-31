@@ -1079,7 +1079,22 @@ The script (`Web/ui.js`) does five things:
    `HANDOFF_SWEEP_MS` must stay longer than `HANDOFF_SETTLE_MS`, or the settle guard refuses its only try. A start slower
    than 30 s (the slow starts above) is now touched without a tap. After the timed run, a "Play On" of audio from
    another client during a native video starts web audio over the video, the same as upstream when nothing played
-   before the native video (HI chose to note this). It logs
+   before the native video (HI chose to note this).
+   **In the Android app's own player** (HI, after the tablet and phone pass: a quick look at a video and back still left
+   the bar for up to 30 s): the page gets no sign that the app's player opened or closed (emulator: no `focus`, `blur`,
+   `resize` or `visibilitychange` either way, and the app's player calls nothing on the page), so the wait cannot end on
+   the way back. At the handoff, though, `appPlayerTakesVideo` can tell that the app's player takes the video: the app's
+   `NativePlayer` bridge answers `isEnabled() === true` (`bridge/NativePlayer.kt`, the app's video player setting),
+   `playbackManager.syncPlayEnabled` is off, and a player with id `exoplayer` is registered. jellyfin-web then hands every
+   full-screen video to that player (`ExoPlayerPlugin.canPlayItem`: enabled, full screen, no SyncPlay; priority -1), which
+   gets its own item list (`sendPlaybackListToPlayer`), so the start the 10 s guard protects (jellyfin-web's own video
+   player getting its item) is not happening, and a clean-up during the app player's start touches nothing it uses.
+   `noteHandoff` decides once, at the handoff: `HANDOFF_SETTLE_APP_MS` (3 s) and `HANDOFF_SWEEP_APP_MS` (5 s) when it
+   holds; 10 s and 30 s otherwise, including no bridge (the web client), a bridge that throws, SyncPlay, or the app's
+   web-player setting. The only video jellyfin-web plays there without full screen is theme media
+   (`themeMediaPlayer.js`), which does not start while something plays. Emulator (app 2.7.3 debug build, Jellyfin 12.4):
+   the bar went about 5 s after Play while the native video kept playing (its media sessions stayed `PLAYING`); back
+   after about 2 s, the bar showed until about 5 s and then went without a tap; the station played afterwards. It logs
    one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
    for `stopped`), and never retries that handoff. HI chose media of every kind: music and a second video after the
    native one are covered too, not only stations. Limits: before the timed run, a play started without a tap or a view
@@ -1166,7 +1181,9 @@ settle (card L11; never during a switch, never for another item or player, never
 station tile on the mobile layout (card A1: plays it with no details page, no restart of the playing or starting station,
 selection mode left alone, and jellyfin-web's own click everywhere a guard fails; the harness runs a tap through capture
 and bubble phases, and its stand-in grid handler runs the multi-select step first), the clean-up after a native video
-(card A2: on a tap before any other handler and on a view change, once per handoff, not within 10 s of the handoff, never
+(card A2: on a tap before any other handler and on a view change, once per handoff, not within 10 s of the handoff (3 s
+when the Android app's own player takes the video, which needs its bridge on, SyncPlay off and that player registered),
+by itself at 30 s (5 s), never
 for a remote player, a playing one or one holding an item, nor after jellyfin-web's own video player took over; a faithful
 stand-in for `onPlaybackStopped`, error-code argument included, and a fake `Events.trigger`), the bar class
 and CSS, our narrow-width Stop, the player rebinding on `playerchange`, stop and an

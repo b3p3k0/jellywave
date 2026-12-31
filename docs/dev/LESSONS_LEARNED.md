@@ -607,3 +607,6 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   version of the one-shot timer because no scenario waited a second period after a guard cleared.
 - (deploy) "Deployed" is a claim to check, not a result: the checksum on the test host after the reboot showed the
   earlier build, so HI's tablet pass belonged to that build. Check the host before reading a device test.
+- (app-player timing) When a component gives no event to end a wait on, look for a fact that is already true at the
+  start: the app's own bridge said which player would take the video, so the long guard could be skipped where its
+  reason did not apply, instead of shortening it everywhere.

@@ -3514,5 +3514,17 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   per video; the RA's `setInterval` mutant survived and now fails); DESIGN on slow starts, short clips and (HI) a
   "Play On" after the timed run. Nits taken: the bar's other hide paths, "a normal start's" round trip, the
   sweep-above-settle constraint, line ranges.
-- **Open.** Test host deploy of the final build (HI; the earlier run did not reach the test host); HI device check of the
-  bar; PR and merge (HI); the optional #8900 comment (HI).
+- **HI device check of build `ac77604…` (2026-12-31), tablet and phone:** back from a video watched 40 s or more, no
+  playing bar (passed). A first run with 6 s and 19 s videos still showed the bar: as designed (the timer runs 30 s
+  from the handoff). README known-limitations entry rewritten for users (5dfbee7).
+- **HI decision: shorter timing in the Android app's own player.** Research (fact): the page gets no event when the
+  app's player opens or closes (emulator: no focus, blur, resize or visibility change; the app calls nothing on the
+  page), and the handoff's `playbackstop` does not name the next player. But the app's `NativePlayer.isEnabled()`,
+  `syncPlayEnabled` and the registered `exoplayer` tell, at the handoff, that the app's player takes a full-screen video,
+  which gets its own item list, so the 10 s guard's web-player start is not happening. Options put to HI: A, a 12 s
+  timer everywhere; B, 3 s guard and 5 s timer only in the app's own player, 10 s / 30 s elsewhere. HI chose B.
+  Tests first (294e917, 3 failing), then the fix (f944704): 679 passed; 10 mutants of the change, all killed. Emulator:
+  bar gone about 5 s after Play with the native video still playing; back after about 2 s, the bar went at about 5 s
+  without a tap; the station plays afterwards.
+- **Open.** RA check of the app-player timing; test host deploy (HI); HI device check (quick look at a video and back);
+  PR and merge (HI); the optional #8900 comment (HI).
