@@ -3456,4 +3456,11 @@ Branch `android-tap-to-play` off main 04eeb79. Plan reviewed by HI in session be
 - **Emulator recheck of the review round** (build `dd4bcc44…`): three taps 0.4 s apart gave one ffmpeg start and one
   "started playback"; a long press started selection mode and a tap then toggled selection without playing; after
   leaving selection a tap played.
-- **Open.** Test host deploy (HI runs the script); HI device check on the tablet; PR and merge (HI).
+- **Test host (2026-12-31).** Build `dd4bcc44…` installed by HI with `local/deploy-test-build.sh`; MI checked the
+  installed checksum, the restart log (Jellywave and File Transformation 3.0.3.0 loaded, station page registered, no
+  Jellywave warnings) and the served `ui.js?v=a49620d24ea4` before the device check.
+- **HI device check, Galaxy Tab S6 Lite, Jellyfin Android 2.7.3: all 9 steps pass** (after Clear cache): a tap on a
+  picture plays and the card shows on the same page; a re-tap and a tap during start-up change nothing; another
+  station switches; the name plays; ⋮ and Back as before; long press selects without playing; landscape; Stop.
+- **HI decision.** The List view keeps the details page (no follow-up card).
+- **Accepted 2026-12-31 (MI, after the separate RA's accept and HI's device pass).** Open: push, PR and merge (HI).
