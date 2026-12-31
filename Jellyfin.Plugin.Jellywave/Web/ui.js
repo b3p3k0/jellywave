@@ -12,7 +12,10 @@
    the bar's text and the media session from its sampled title;
    (3) card L11 (HI 2026-10-29): Stop instead of Pause for stations. A live stream has nothing to resume, so while a
    listed station's item is the current item the playing bar shows Stop and no play/pause, and a pause of that item
-   from anywhere becomes a stop. Every other item keeps Jellyfin's pause. */
+   from anywhere becomes a stop. Every other item keeps Jellyfin's pause;
+   (4) card A1 (HI 2026-12-31): on the mobile layout (the Android app on phones and tablets) a tap on a listed station's
+   tile on the tile's page plays it, so the user stays on that page and its header appears, instead of Jellyfin's
+   details page; desktop and TV keep Jellyfin's own click (see onTileTap). */
 (function () {
     'use strict';
 
@@ -99,6 +102,10 @@
     var PAUSE_SETTLE_MS = 500;
     /* On document.body while a listed station's item is the current item (playing or, for the settle, paused). */
     var STATION_BODY_CLASS = 'jellywave-station-current';
+    /* Card A1: jellyfin-web's layoutManager puts layout-<mode> on <html> (layoutManager.js:8-14); a card's image link and
+       its name carry data-action="link", which jellyfin-web's own click handler turns into the details page. */
+    var LAYOUT_MOBILE_CLASS = 'layout-mobile';
+    var ACTION_LINK = 'link';
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
@@ -302,15 +309,20 @@
         }
     }
 
-    /* The listed station whose item is playing now, either kind, or null (nothing, another library, an unlisted item). */
-    function playingStation() {
-        var id = playingItemId();
+    /* The listed station whose item is itemId, either kind, or null (no id, an unlisted item, no list yet). */
+    function stationByItemId(itemId) {
+        var id = norm(itemId);
         var list = state.stations || [];
         if (!id) { return null; }
         for (var i = 0; i < list.length; i++) {
             if (list[i].ItemId && norm(list[i].ItemId) === id) { return list[i]; }
         }
         return null;
+    }
+
+    /* The listed station whose item is playing now, either kind, or null (nothing, another library, an unlisted item). */
+    function playingStation() {
+        return stationByItemId(playingItemId());
     }
 
     /* The listed SUB/WAVE station playing now, or null: the one whose feed repaints the bar. */
@@ -1379,6 +1391,47 @@
         container.appendChild(link);
     }
 
+    /* Card A1 (HI 2026-12-31): a tap on a listed station's tile on the tile's page plays it on the mobile layout.
+       jellyfin-web 12.4 gives those tiles no Play overlay there, only ⋮ (cardBuilder.js:828-848, list.js:569-570 sets
+       overlayPlayButton: false), and its own click handler on the grid, in the bubble phase, sends data-action="link" to
+       the details page (shortcuts.js:244-250, 404-424), where the header never shows. This listener runs in the capture
+       phase on the document, before that handler, and takes the tap only when every guard below holds; otherwise the tap
+       stays jellyfin-web's, which is the behaviour before this card. Desktop and TV keep the details page: desktop has a
+       hover Play, and changing what a click does there was not asked for. Read at tap time, so a layout switch counts. */
+    function onTileTap(e) {
+        var target = e && e.target;
+        if (!target || !target.closest) { return; }
+        var html = document.documentElement;
+        if (!html || !html.classList.contains(LAYOUT_MOBILE_CLASS)) { return; }
+        var link = target.closest('.itemAction');
+        if (!link || link.getAttribute('data-action') !== ACTION_LINK) { return; }   // ⋮ and every other action stay jellyfin-web's
+        var card = link.closest('.card[data-id]');
+        if (!card) { return; }
+        var itemId = card.getAttribute('data-id');
+        // The name under the tile links to the same item; a footer link to another item (a parent, an artist) is not the tile.
+        var linkId = link.getAttribute('data-id');
+        if (linkId && norm(linkId) !== norm(itemId)) { return; }
+        var pm = state.deps && state.deps.playbackManager;
+        if (!pm || !pm.play || !checkSession()) { return; }   // checkSession first: another user's list must not decide
+        var grid = card.closest('.itemsContainer[data-parentid]');
+        if (!grid || !state.channelId || norm(grid.getAttribute('data-parentid')) !== norm(state.channelId)) { return; }
+        var station = stationByItemId(itemId);
+        if (!station) { return; }
+        e.preventDefault();
+        e.stopPropagation();
+        var playing = playingStation();
+        if (playing && playing.Id === station.Id) { return; }   // already the current item: no restart, no details page
+        var client = api();
+        var serverId = card.getAttribute('data-serverid') || (client && client.serverId ? client.serverId() : '');
+        // The call jellyfin-web's own Play action makes (shortcuts.js:262-275); playbackstart then places the header.
+        try {
+            var started = pm.play({ ids: [itemId], serverId: serverId });
+            if (started && started.catch) { started.catch(function (err) { console.warn('[Jellywave] tile play failed', err); }); }
+        } catch (err) {
+            console.warn('[Jellywave] tile play failed', err);
+        }
+    }
+
     /* A view was shown, or the DOM settled: check the session, then add the header and the drawer link
        where their containers exist. The containers are checked through live collections first. */
     function onDomChange(root) {
@@ -1417,6 +1470,7 @@
         state.booted = true;
         state.deps = deps;
         document.addEventListener('viewshow', onViewShow);
+        document.addEventListener('click', onTileTap, true);   // capture: before jellyfin-web's handler on the grid (card A1)
         new MutationObserver(onMutation).observe(document.body, { childList: true, subtree: true });
         injectBarStyle();
         onDomChange(document);

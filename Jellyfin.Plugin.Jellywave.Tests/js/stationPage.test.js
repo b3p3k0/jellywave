@@ -2657,7 +2657,7 @@ scenario('A1 mobile: tiles the script cannot vouch for are Jellyfin\'s', async (
   p.jfHandler(loose);
   await p.tap(loose.querySelector('.cardImageContainer'));
   check(playsOf(p).length === 0 && p.jf.length === 3, 'A1 a station card outside any grid is left alone');
-  // A card without an id, and an image link whose action is not "link".
+  // An image link whose action is not "link".
   p.card('item-two').setAttribute('data-action', 'play');
   await p.tap(p.card('item-two'));
   check(playsOf(p).length === 0 && p.jf.length === 4 && p.jf[3].action === 'play', 'A1 an action other than link is jellyfin-web\'s');
@@ -2679,6 +2679,7 @@ scenario('A1 mobile: another user or a sign-out: the old list does not decide', 
   p.user = 'user-b';
   await p.tap(p.card('item-live'));
   check(playsOf(p).length === 0 && p.jf.length === 1, 'A1 another user: the tap is jellyfin-web\'s until the new list answers');
+  await p.viewshow();   // a sign-in as someone else shows a view, which asks for that user's list
   await p.serve();
   await p.tap(p.card('item-live'));
   check(playsOf(p).join() === playCall('item-live'), 'A1 after the new user\'s list it plays');
