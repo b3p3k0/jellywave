@@ -3535,5 +3535,8 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   5 mutants killed). README now states 5 s and 3 s, and that only the app's own player is affected. Also pinned: the
   timing is decided once. Not taken: the two equivalent mutants (`!isEnabled()` for `!== true`, no `typeof` check), moot
   for the Java bridge, which returns a boolean, and covered by the catch.
-- **Open.** Test host deploy (HI); HI device check (quick look at a video and back); PR and merge (HI); the optional
-  #8900 comment (HI).
+- **HI device check of build `050d9242…` (2026-12-31), tablet and phone: all 5 steps pass.** Back as soon as the
+  video appeared, no tap: the bar went about 5 s after Play; the station plays afterwards; a 1-minute video plays
+  normally, no bar on return.
+- **Accepted 2026-12-31 (MI, after the separate RA's checks and HI's device pass).** Open: PR and merge (HI); the
+  optional #8900 comment (HI).
