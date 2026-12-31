@@ -122,6 +122,10 @@
     /* Card A2: the player event whose callback is jellyfin-web's onPlaybackStopped, and the media type of a handoff. */
     var EVENT_STOPPED = 'stopped';
     var MEDIA_VIDEO = 'Video';
+    /* Card A2 review: a handoff younger than this may be a start still in flight (the new player gets its item only after
+       the PlaybackInfo round trip, or for a URL item only when play() resolves), so it is left alone. A video in the
+       app's own player always takes longer than this to open, play and close again. */
+    var HANDOFF_SETTLE_MS = 10000;
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
@@ -1480,19 +1484,24 @@
        onPlaybackStopped, bound to that player's 'stopped' (bindStopped), resets the queue, fires playbackstop and clears the
        current player. noteHandoff records the playbackstop that hands playback to a video, and every later playbackstop
        replaces it (after jellyfin-web's own video player, which reports its start, the current player is that one, and its
-       stop fires playbackstop). staleHandoffPlayer then requires: that same player still current and local, not playing,
-       and no registered player holding an item, the current one included (no start in flight anywhere: jellyfin-web gives
-       a starting player its item before play()). HI chose media of every kind, so this does not look at stations: a music
-       track or a second video after the native one fails the same way. The clean-up is tried once per handoff; if the
-       player is still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. */
+       stop fires playbackstop). staleHandoffPlayer then requires: the handoff at least HANDOFF_SETTLE_MS old (before that
+       it may be a start still in flight: the new player gets its item only after PlaybackInfo, so the item checks alone
+       cannot tell; RA finding), that same player still current and local, not playing, and no registered player holding
+       an item, the current one included. HI chose media of every kind, so this does not look at stations: a music track or
+       a second video after the native one fails the same way. The clean-up is tried once per handoff; if the player is
+       still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. Limits: it runs
+       on a tap or a view change only, so a play started any other way first (a "Play On" from another client) still
+       fails; and a stale jellyfin-web video player is never cleaned, because its isPlaying stays true in 12.4. Upstream:
+       jellyfin/jellyfin-web#8900. */
     function noteHandoff(info) {
-        state.handoff = info && info.player && info.nextMediaType === MEDIA_VIDEO ? { player: info.player } : null;
+        state.handoff = info && info.player && info.nextMediaType === MEDIA_VIDEO ? { player: info.player, at: Date.now() } : null;
     }
 
     function staleHandoffPlayer() {
         var handoff = state.handoff;
         var pm = state.deps && state.deps.playbackManager;
         if (!handoff || !pm || !pm.getCurrentPlayer || !pm.getPlayers || !pm.currentItem) { return null; }
+        if (Date.now() - handoff.at < HANDOFF_SETTLE_MS) { return null; }   // may still be starting
         var player = pm.getCurrentPlayer();
         if (!player || player !== handoff.player || !player.isLocalPlayer) { return null; }
         if (pm.isPlaying && pm.isPlaying(player)) { return null; }
