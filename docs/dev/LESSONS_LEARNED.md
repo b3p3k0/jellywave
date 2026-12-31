@@ -610,3 +610,5 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - (app-player timing) When a component gives no event to end a wait on, look for a fact that is already true at the
   start: the app's own bridge said which player would take the video, so the long guard could be skipped where its
   reason did not apply, instead of shortening it everywhere.
+- (app-player timing, RA) "Every video goes to player X" is a claim about another component's router: read all its
+  branches (here getPlayer's server-item and Url-item paths) before resting a safety argument on it.

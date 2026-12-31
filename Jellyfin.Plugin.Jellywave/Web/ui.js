@@ -137,8 +137,9 @@
        full-screen server video to that player (assets/native/ExoPlayerPlugin.js canPlayItem; getPlayer asks canPlayItem
        only when item.Id is set), which gets its own item list (sendPlaybackListToPlayer), so the start HANDOFF_SETTLE_MS
        protects, a web player getting its item, is not happening. A remote trailer (a Url item, no Id) and theme media
-       (playOptions.fullscreen false) go to web players, so they keep the long timing (RA finding). There the clean-up may run after the first and runs by itself after the second. The sweep
-       must stay longer than the settle time, as above. */
+       (playOptions.fullscreen false) go to web players, so they keep the long timing (RA finding). Where it holds, the
+       clean-up may run after the first and runs by itself after the second. The sweep must stay longer than the settle
+       time, as above. */
     var HANDOFF_SETTLE_APP_MS = 3000;
     var HANDOFF_SWEEP_APP_MS = 5000;
     var APP_PLAYER_ID = 'exoplayer';   // ExoPlayerPlugin's id

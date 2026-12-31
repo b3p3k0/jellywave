@@ -1086,13 +1086,20 @@ The script (`Web/ui.js`) does five things:
    the way back. At the handoff, though, `appPlayerTakesVideo` can tell that the app's player takes the video: the app's
    `NativePlayer` bridge answers `isEnabled() === true` (`bridge/NativePlayer.kt`, the app's video player setting),
    `playbackManager.syncPlayEnabled` is off, and a player with id `exoplayer` is registered. jellyfin-web then hands every
-   full-screen video to that player (`ExoPlayerPlugin.canPlayItem`: enabled, full screen, no SyncPlay; priority -1), which
-   gets its own item list (`sendPlaybackListToPlayer`), so the start the 10 s guard protects (jellyfin-web's own video
-   player getting its item) is not happening, and a clean-up during the app player's start touches nothing it uses.
-   `noteHandoff` decides once, at the handoff: `HANDOFF_SETTLE_APP_MS` (3 s) and `HANDOFF_SWEEP_APP_MS` (5 s) when it
-   holds; 10 s and 30 s otherwise, including no bridge (the web client), a bridge that throws, SyncPlay, or the app's
-   web-player setting. The only video jellyfin-web plays there without full screen is theme media
-   (`themeMediaPlayer.js`), which does not start while something plays. Emulator (app 2.7.3 debug build, Jellyfin 12.4):
+   full-screen server video to that player (`ExoPlayerPlugin.canPlayItem`: enabled, full screen, no SyncPlay; priority
+   -1; `getPlayer`, :3054-3070, asks `canPlayItem` only when `item.Id` is set), which gets its own item list
+   (`sendPlaybackListToPlayer`), so the start the 10 s guard protects (a web player getting its item) is not happening,
+   and a clean-up during the app player's start touches nothing it uses (RA: no report reaches the server, the start
+   uses its own `playOptions.items`, and the spinner is hidden by `sendPlaybackListToPlayer` itself). Two videos go to
+   web players even then (RA finding), so `fullScreenServerItem` also requires the handoff's next item to have an `Id`
+   and not `playOptions.fullscreen === false` (`playWithIntros` gives the first item the play's options): a remote
+   trailer (`playTrailers`, a `Url` item with no `Id`, played by the YouTube player, whose `play()` resolves only once
+   YouTube plays) and theme media (`themeMediaPlayer.js`, `fullscreen: false`, the only such caller in v12.4; it can
+   follow a theme song, since its `isPlaying` guard is skipped for its own media). `noteHandoff` decides once, at the
+   handoff: `HANDOFF_SETTLE_APP_MS` (3 s) and `HANDOFF_SWEEP_APP_MS` (5 s) when both hold; 10 s and 30 s otherwise,
+   including no bridge (the web client), a bridge that throws, SyncPlay, or the app's web-player or external-player
+   setting. With those settings the video goes to a player that reports its start, so there is nothing stale and the
+   long timing is only a safety net. Emulator (app 2.7.3 debug build, Jellyfin 12.4):
    the bar went about 5 s after Play while the native video kept playing (its media sessions stayed `PLAYING`); back
    after about 2 s, the bar showed until about 5 s and then went without a tap; the station played afterwards. It logs
    one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
@@ -1182,7 +1189,8 @@ station tile on the mobile layout (card A1: plays it with no details page, no re
 selection mode left alone, and jellyfin-web's own click everywhere a guard fails; the harness runs a tap through capture
 and bubble phases, and its stand-in grid handler runs the multi-select step first), the clean-up after a native video
 (card A2: on a tap before any other handler and on a view change, once per handoff, not within 10 s of the handoff (3 s
-when the Android app's own player takes the video, which needs its bridge on, SyncPlay off and that player registered),
+when the Android app's own player takes the video, which needs its bridge on, SyncPlay off, that player registered and a
+full-screen server item next; not for a remote trailer or theme media),
 by itself at 30 s (5 s), never
 for a remote player, a playing one or one holding an item, nor after jellyfin-web's own video player took over; a faithful
 stand-in for `onPlaybackStopped`, error-code argument included, and a fake `Events.trigger`), the bar class

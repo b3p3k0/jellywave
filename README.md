@@ -570,18 +570,16 @@ seconds. These limits do not cover audio (see [Known limitations](#known-limitat
   - The old playing bar stays, with a pause button and nothing playing.
   - Restarting the app clears both.
 
-  With the station page installed, Jellywave clears the stuck player by itself shortly after the video
-  starts, or on your first tap or page change a little sooner:
+  This happens only with the app's own video player, the default in the app's settings. With the web
+  player or an external player selected, or with SyncPlay on, videos play in a player that reports back,
+  and none of this happens.
 
-  | Video player in the app's settings | Clears by itself after | A tap or page change clears it from |
-  |---|---|---|
-  | The app's own player (the default) | 5 seconds | 3 seconds |
-  | Web player, or SyncPlay on | 30 seconds | 10 seconds |
-
-  The times count from when you press Play on the video. What you may still see:
-  - **Back from a video sooner than that:** the old playing bar shows until the time is up, or until you
-    tap or change page. It then goes away by itself.
-  - **A tap sooner than that** still fails. Tap again.
+  With the station page installed, Jellywave clears the stuck player by itself **5 seconds** after you
+  press Play on the video, or on your first tap or page change from **3 seconds** on. What you may still
+  see:
+  - **Back from a video in under 5 seconds:** the old playing bar shows until 5 seconds have passed, or
+    until you tap or change page. It then goes away by itself.
+  - **A tap within the first 3 seconds** still fails. Tap again.
 
 ## Tested on
 

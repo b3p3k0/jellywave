@@ -3526,5 +3526,14 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   Tests first (294e917, 3 failing), then the fix (f944704): 679 passed; 10 mutants of the change, all killed. Emulator:
   bar gone about 5 s after Play with the native video still playing; back after about 2 s, the bar went at about 5 s
   without a tap; the station plays afterwards.
-- **Open.** RA check of the app-player timing; test host deploy (HI); HI device check (quick look at a video and back);
-  PR and merge (HI); the optional #8900 comment (HI).
+- **RA check of the app-player timing: revise (docs only).** The code stood; the native start window is harmless as
+  claimed (no report, own item list, own spinner hide). Required: DESIGN and ui.js said "every full-screen video", but
+  `getPlayer` offers only server items to `canPlayItem`, so a remote trailer (Url, no Id) goes to the YouTube player with
+  the short timing; DESIGN said theme media never starts while something plays, but it follows a theme song; the README
+  row for the web player and SyncPlay described a case that never happens. Suggested code fix taken: the short timing
+  also needs a server item next that is not `fullscreen: false` (tests 279d603, 4 failing; fix b6d68ff; 687 passed;
+  5 mutants killed). README now states 5 s and 3 s, and that only the app's own player is affected. Also pinned: the
+  timing is decided once. Not taken: the two equivalent mutants (`!isEnabled()` for `!== true`, no `typeof` check), moot
+  for the Java bridge, which returns a boolean, and covered by the catch.
+- **Open.** Test host deploy (HI); HI device check (quick look at a video and back); PR and merge (HI); the optional
+  #8900 comment (HI).
