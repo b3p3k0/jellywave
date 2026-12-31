@@ -106,6 +106,15 @@
        its name carry data-action="link", which jellyfin-web's own click handler turns into the details page. */
     var LAYOUT_MOBILE_CLASS = 'layout-mobile';
     var ACTION_LINK = 'link';
+    /* Card A1 review: jellyfin-web's selection mode (long-press, or Select in ⋮) puts .selectionCommandsPanel on the body
+       and an .itemSelectionPanel in each card (multiSelect.js:109-138); while it is on, a tap is the selection's. */
+    var SELECTION_PANEL_SELECTOR = '.selectionCommandsPanel';
+    var CARD_SELECTION_SELECTOR = '.itemSelectionPanel';
+    /* Card A1 review: a stream takes a second or more to start, with nothing on screen until playbackstart, so a second
+       tap on the same tile within this window is ignored instead of starting it again. Once it plays, the "already playing"
+       check answers instead; every way out of playing fires playbackstop, which ends the window early (as do a failed start and
+       a session change). */
+    var TAP_PENDING_MS = 10000;
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
@@ -147,7 +156,8 @@
         schedule: null, scheduleAt: 0, scheduleBusy: false, retries: [], backoff: {},
         title: null, titlePromise: null, titleSince: 0, titleTimer: null,
         playing: freshPlaying(),
-        boundPlayer: null
+        boundPlayer: null,
+        tapPending: null   // card A1: { id, at } of the last tile tap that started a play (see TAP_PENDING_MS)
     };
     /* Live collections, so the DOM-change check is a length read instead of a document query. */
     var listContainers = document.getElementsByClassName('itemsContainer');
@@ -235,6 +245,7 @@
         state.stationsPromise = null;
         state.relistedAt = 0;
         state.playing = freshPlaying();
+        state.tapPending = null;
         forgetPage();
         return key !== null;
     }
@@ -1394,10 +1405,12 @@
     /* Card A1 (HI 2026-12-31): a tap on a listed station's tile on the tile's page plays it on the mobile layout.
        jellyfin-web 12.4 gives those tiles no Play overlay there, only ⋮ (cardBuilder.js:828-848, list.js:569-570 sets
        overlayPlayButton: false), and its own click handler on the grid, in the bubble phase, sends data-action="link" to
-       the details page (shortcuts.js:244-250, 404-424), where the header never shows. This listener runs in the capture
-       phase on the document, before that handler, and takes the tap only when every guard below holds; otherwise the tap
-       stays jellyfin-web's, which is the behaviour before this card. Desktop and TV keep the details page: desktop has a
-       hover Play, and changing what a click does there was not asked for. Read at tap time, so a layout switch counts. */
+       the details page (shortcuts.js:244-250, 404-424; emby-itemscontainer.js:18-27 runs multiSelect.onContainerClick
+       first), where the header never shows. This listener runs in the capture phase on the document, before that handler,
+       and takes the tap only when every guard below holds; otherwise the tap stays jellyfin-web's, which is the behaviour
+       before this card. Desktop and TV keep the details page: desktop has a hover Play, and changing what a click does
+       there was not asked for. Read at tap time, so a layout switch counts. The List view (listview.js, .listItem rows,
+       no .card) is not covered and keeps the details page. */
     function onTileTap(e) {
         var target = e && e.target;
         if (!target || !target.closest) { return; }
@@ -1407,6 +1420,8 @@
         if (!link || link.getAttribute('data-action') !== ACTION_LINK) { return; }   // ⋮ and every other action stay jellyfin-web's
         var card = link.closest('.card[data-id]');
         if (!card) { return; }
+        // Selection mode: jellyfin-web toggles or swallows the tap (multiSelect.js:404-419); do not play behind it.
+        if (card.querySelector(CARD_SELECTION_SELECTOR) || document.querySelector(SELECTION_PANEL_SELECTOR)) { return; }
         var itemId = card.getAttribute('data-id');
         // The name under the tile links to the same item; a footer link to another item (a parent, an artist) is not the tile.
         var linkId = link.getAttribute('data-id');
@@ -1421,15 +1436,29 @@
         e.stopPropagation();
         var playing = playingStation();
         if (playing && playing.Id === station.Id) { return; }   // already the current item: no restart, no details page
+        var pending = state.tapPending;
+        if (pending && pending.id === norm(itemId) && Date.now() - pending.at < TAP_PENDING_MS) { return; }   // still starting
         var client = api();
         var serverId = card.getAttribute('data-serverid') || (client && client.serverId ? client.serverId() : '');
-        // The call jellyfin-web's own Play action makes (shortcuts.js:262-275); playbackstart then places the header.
+        // A subset of jellyfin-web's own Play (shortcuts.js:262-275, which also checks canPlay and passes a start
+        // position and sort options, none of which matter for one live item); playbackstart then places the header.
+        var mine = { id: norm(itemId), at: Date.now() };
+        state.tapPending = mine;
+        var failed = function (err) {
+            if (state.tapPending === mine) { state.tapPending = null; }   // a failed start can be tapped again at once
+            console.warn('[Jellywave] tile play failed', err);
+        };
         try {
             var started = pm.play({ ids: [itemId], serverId: serverId });
-            if (started && started.catch) { started.catch(function (err) { console.warn('[Jellywave] tile play failed', err); }); }
+            if (started && started.catch) { started.catch(failed); }
         } catch (err) {
-            console.warn('[Jellywave] tile play failed', err);
+            failed(err);
         }
+    }
+
+    /* The document listener: a throw in the tap rule is logged, never left to the page. */
+    function onTileTapSafe(e) {
+        try { onTileTap(e); } catch (err) { console.warn('[Jellywave] tile tap failed', err); }
     }
 
     /* A view was shown, or the DOM settled: check the session, then add the header and the drawer link
@@ -1470,7 +1499,7 @@
         state.booted = true;
         state.deps = deps;
         document.addEventListener('viewshow', onViewShow);
-        document.addEventListener('click', onTileTap, true);   // capture: before jellyfin-web's handler on the grid (card A1)
+        document.addEventListener('click', onTileTapSafe, true);   // capture: before jellyfin-web's handler on the grid (card A1)
         new MutationObserver(onMutation).observe(document.body, { childList: true, subtree: true });
         injectBarStyle();
         onDomChange(document);
@@ -1497,6 +1526,7 @@
             // only; pause, unpause and statechange come from players, so here they come from other versions, if at all.)
             ['pause', 'unpause', 'statechange', 'playbackstop'].forEach(function (name) {
                 deps.events.on(deps.playbackManager, name, function () {
+                    if (name === 'playbackstop') { state.tapPending = null; }   // card A1: a stop ends any pending start
                     state.playing.barTag = null;
                     setTimeout(function () {
                         // A stop, or another item: the header follows (gone, or another station's).

@@ -213,10 +213,14 @@ async function open(options) {
   view.appendChild(grid);
   env.makeCard = makeCard;
   // Stand-in for jellyfin-web's own handler: emby-itemscontainer listens for click in the bubble phase and runs
-  // shortcuts.onClick, which takes the closest .itemAction's data-action (shortcuts.js:404-424): "link" opens the
-  // details page (appRouter.showItem), "menu" the context menu. env.jf records what it would have done.
+  // multiSelect.onContainerClick first (emby-itemscontainer.js:18-27: while items are selected it toggles a card's
+  // selection panel or swallows the tap, multiSelect.js:404-419), then shortcuts.onClick, which takes the closest
+  // .itemAction's data-action (shortcuts.js:404-424): "link" opens the details page (appRouter.showItem), "menu" the
+  // context menu. env.jf records what it would have done; env.selecting stands for selectedItems.length > 0.
   env.jf = [];
+  env.selecting = false;
   env.jfHandler = container => container.addEventListener('click', e => {
+    if (env.selecting) { env.jf.push({ action: 'select' }); e.preventDefault(); return; }
     const el = e.target.closest('.itemAction');
     if (!el) { return; }
     const card = el.closest('.card');
@@ -409,13 +413,15 @@ async function open(options) {
     for (let n = el; n; n = n.parentNode) { path.unshift(n); }
     if (path[0] !== document) { throw new Error('tap on a detached element'); }
     let stopped = false;
+    let immediate = false;
     const ev = {
       type: 'click', target: el, defaultPrevented: false,
       preventDefault() { this.defaultPrevented = true; },
       stopPropagation() { stopped = true; },
-      stopImmediatePropagation() { stopped = true; }
+      stopImmediatePropagation() { stopped = true; immediate = true; }
     };
-    const run = (n, list) => { (list || []).slice().forEach(f => { ev.currentTarget = n; f(ev); }); };
+    // stopImmediatePropagation also skips the remaining listeners on the same node; stopPropagation lets them run.
+    const run = (n, list) => { for (const f of (list || []).slice()) { if (immediate) { break; } ev.currentTarget = n; f(ev); } };
     for (const n of path.slice(0, -1)) { if (stopped) { break; } run(n, n.captureListeners && n.captureListeners.click); }
     if (!stopped) { run(el, el.captureListeners && el.captureListeners.click); run(el, el.listeners.click); }
     for (const n of path.slice(0, -1).reverse()) { if (stopped) { break; } run(n, n.listeners.click); }
@@ -2714,6 +2720,118 @@ scenario('A1 mobile: a failing play is logged, never thrown or left unhandled', 
   } finally {
     process.off('unhandledRejection', onRejection);
   }
+});
+
+// Card A1 review (RA Suggested 1): a stream takes a second or more to start and nothing on screen changes meanwhile, so
+// a listener taps again; that second tap must not start the station a second time.
+scenario('A1 mobile: a second tap while the station is still starting plays nothing', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await p.tap(p.card('item-live'));
+  const ev = await p.tap(p.card('item-live'));
+  await p.tap(p.cardPart('item-live', '.textActionButton'));
+  check(playsOf(p).length === 1, 'A1 two more taps before playbackstart: still one play');
+  check(ev.defaultPrevented && p.jf.length === 0, 'A1 and no details page for them');
+  await p.tap(p.card('item-two'));
+  check(playsOf(p).length === 2 && playsOf(p)[1] === playCall('item-two'), 'A1 another station is not held back by the pending one');
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).length === 3 && playsOf(p)[2] === playCall('item-live'), 'A1 tapping back to the first one plays it (the pending start is the other station now)');
+});
+
+scenario('A1 mobile: the pending start ends with playbackstart, playbackstop, a failure or its time limit', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await p.tap(p.card('item-live'));
+  await playStation(p, 'item-live');
+  await p.stop();
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).length === 2, 'A1 after start and stop the tile plays again at once');
+
+  const q = await open(mobile());
+  await q.serve();
+  await q.tap(q.card('item-live'));
+  await q.stop();   // a playbackstop (another item ended, or the start was refused) before the start arrived
+  await q.tap(q.card('item-live'));
+  check(playsOf(q).length === 2, 'A1 a playbackstop ends the pending start');
+
+  const r = await open(mobile());
+  await r.serve();
+  await r.tap(r.card('item-live'));
+  await r.advance(9000);
+  await r.tap(r.card('item-live'));
+  check(playsOf(r).length === 1, 'A1 within 10 s a start that never arrived still holds');
+  await r.advance(1000);
+  await r.tap(r.card('item-live'));
+  check(playsOf(r).length === 2, 'A1 after 10 s the tile plays again');
+
+  const f = await open(mobile());
+  await f.serve();
+  f.pm.play = function (o) { this.plays.push(o); return Promise.reject(new Error('refused')); };
+  await f.tap(f.card('item-live'));
+  await settle();
+  await f.tap(f.card('item-live'));
+  await settle();
+  check(playsOf(f).length === 2, 'A1 a rejected start can be tapped again at once');
+
+  const u = await open(mobile());
+  await u.serve();
+  await u.tap(u.card('item-live'));
+  u.user = 'user-b';
+  await u.viewshow();
+  await u.serve();
+  await u.tap(u.card('item-live'));
+  check(playsOf(u).length === 2, 'A1 another user\'s first tap is not held back by the previous user\'s');
+});
+
+// Card A1 review (RA Suggested 2): selection mode (long-press, or Select in ⋮) is jellyfin-web's. Its panel covers the
+// card today; the guard must not depend on that geometry.
+scenario('A1 mobile: in selection mode a tap is jellyfin-web\'s', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  const panel = p.document.createElement('div');
+  panel.className = 'selectionCommandsPanel';
+  p.document.body.appendChild(panel);
+  p.selecting = true;
+  // A card with its selection panel, the tap still landing on the image (a smaller panel in a later version).
+  const box = p.cardPart('item-live', '.cardBox');
+  const cardPanel = p.document.createElement('div');
+  cardPanel.className = 'itemSelectionPanel';
+  box.appendChild(cardPanel);
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).length === 0 && p.jf.length === 1 && p.jf[0].action === 'select', 'A1 a selectable card: the selection takes the tap, no play');
+  // A card re-rendered without a panel while items are still selected (jellyfin-web swallows the tap).
+  await p.tap(p.card('item-two'));
+  check(playsOf(p).length === 0 && p.jf.length === 2, 'A1 a card without a panel during selection: no play either');
+  p.document.body.removeChild(panel);
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).length === 0, 'A1 the card\'s own panel alone also keeps the tap jellyfin-web\'s');
+  box.removeChild(cardPanel);
+  p.selecting = false;
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).join() === playCall('item-live'), 'A1 after the selection ends the tile plays');
+});
+
+// Card A1 review (RA nits): the server id comes from the card, and ids are compared the way Jellyfin spells them.
+scenario('A1 mobile: the play call uses the card\'s server id, else the client\'s', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  p.card('item-live').closest('.card').setAttribute('data-serverid', 'srv-card');
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).join() === JSON.stringify({ ids: ['item-live'], serverId: 'srv-card' }), 'A1 the card\'s data-serverid');
+  p.card('item-two').closest('.card').removeAttribute('data-serverid');
+  await p.tap(p.card('item-two'));
+  check(playsOf(p)[1] === playCall('item-two'), 'A1 no data-serverid: the signed-in client\'s server');
+});
+
+scenario('A1 mobile: hyphens and case in ids do not matter (Guid "D" in the list, "N" in the page)', async () => {
+  const m = baseModel();
+  m.channelId = 'C0FFEE00-0000-4000-8000-00000000000A';
+  m.stations[0].ItemId = 'ITEM-LIVE';
+  const p = await open(mobile({ model: m }));
+  p.grid.setAttribute('data-parentid', m.channelId.replace(/-/g, '').toLowerCase());   // Jellyfin's "N" form
+  await p.serve();
+  await p.tap(p.card('item-live'));
+  check(playsOf(p).join() === playCall('item-live'), 'A1 the grid and the card match the list after normalising');
 });
 
 (async () => {
