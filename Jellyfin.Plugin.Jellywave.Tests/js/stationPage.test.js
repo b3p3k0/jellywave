@@ -429,11 +429,14 @@ async function open(options) {
   env.exoPlayer = { name: 'ExoPlayer', id: 'exoplayer', isLocalPlayer: true, item: null, playing: false };
   pm.extraPlayers.push(env.videoPlayer);
   if (!opts.noExoPlayer) { pm.extraPlayers.push(env.exoPlayer); }
-  env.handoff = async nextMediaType => {
+  // nextItem is a server item (an Id) unless nextItem overrides it: a remote trailer has a Url and no Id, theme media
+  // carries playOptions.fullscreen false (playWithIntros sets firstItem.playOptions).
+  env.handoff = async (nextMediaType, nextItem) => {
     const old = pm.getCurrentPlayer();
     pm.forcedPlayer = old;   // stays current
     pm.current = null; pm.isPlayingNow = false; pm.pausedNow = false;
-    (env.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: old, nextItem: { MediaType: nextMediaType }, nextMediaType }));
+    const item = nextItem || { Id: 'next-item', MediaType: nextMediaType };
+    (env.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: old, nextItem: item, nextMediaType }));
     await settle();
   };
   // Stand-in for jellyfin-web's onPlaybackStopped on that player's 'stopped' (playbackmanager.js :3534-3612): a string
@@ -3176,6 +3179,47 @@ scenario('A2 the short timing needs the app player on, SyncPlay off and the app 
     await p.advance(100);
     check(p.cleanups === 1 && p.warnings.length === 0, 'A2 ' + name + ': the timed run at 30 s as before');
   }
+});
+
+// Card A2, RA check of the app-player timing: jellyfin-web offers a video to the app's player only as a server item
+// (getPlayer calls canPlayItem only when item.Id is set; a Url item goes to a player with canPlayUrl, e.g. a remote
+// trailer to the YouTube player) and only full screen (theme media plays with fullscreen false, in jellyfin-web's own
+// video player). Either way a web-player start may be in flight, so the long timing stays.
+scenario('A2 app player on: a remote trailer or a theme video keeps the 10 s and 30 s timing', async () => {
+  const cases = [
+    ['a remote trailer (Url, no Id)', { Url: 'https://example.invalid/trailer', MediaType: 'Video' }],
+    ['a theme video (fullscreen false)', { Id: 'theme-video', MediaType: 'Video', playOptions: { fullscreen: false } }]
+  ];
+  for (const [name, item] of cases) {
+    const p = await open(appPlayer());
+    await p.serve();
+    await playStation(p, 'item-live');
+    await p.handoff('Video', item);
+    await p.advance(9900);
+    await p.viewshow();
+    check(p.cleanups === 0, 'A2 ' + name + ': no clean-up within 10 s');
+    await p.advance(20000);
+    check(p.cleanups === 0, 'A2 ' + name + ': nothing by itself before 30 s');
+    await p.advance(100);
+    check(p.cleanups === 1, 'A2 ' + name + ': the timed run at 30 s');
+  }
+
+  const q = await open(appPlayer());
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video', { Id: 'episode', MediaType: 'Video', playOptions: { fullscreen: true } });
+  await q.advance(5000);
+  check(q.cleanups === 1, 'A2 a full-screen server video: the short timing');
+});
+
+scenario('A2 the timing is decided once, at the handoff', async () => {
+  const p = await open(appPlayer());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  p.window.NativePlayer.isEnabled = () => false;   // the setting changes while the video plays
+  await p.advance(5000);
+  check(p.cleanups === 1, 'A2 a later answer from the bridge does not change this handoff\'s timing');
 });
 
 (async () => {
