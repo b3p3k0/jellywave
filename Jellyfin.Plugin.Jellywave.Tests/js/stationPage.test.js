@@ -172,7 +172,22 @@ async function open(options) {
   // observing = false: the script's MutationObserver hears nothing (not even the script's own DOM changes), so a
   // scenario proves a path that does not lean on the DOM-change fallback.
   env.mutated = () => { env.mutations++; if (env.observing) { env.observers.forEach(cb => cb([])); } };
-  env.create = tag => new Node(env, tag);
+  env.create = tag => {
+    const node = new Node(env, tag);
+    // Card C2: a 2D canvas that resolves #rrggbb fill colours, for the accent's ink colour (inkOn); other syntax reads black.
+    if (tag === 'canvas' && !opts.noCanvas) {
+      let fill = '#000';
+      node.getContext = () => ({
+        set fillStyle(v) { fill = String(v); }, get fillStyle() { return fill; },
+        fillRect() {},
+        getImageData: () => {
+          const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(fill);
+          return { data: m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16), 255] : [0, 0, 0, 255] };
+        }
+      });
+    }
+    return node;
+  };
   env.text = t => { const n = new Node(env, '#text'); n._text = t; return n; };
   const make = (tag, cls, attrs) => { const el = env.create(tag); if (cls) { el.className = cls; } Object.assign(el.attrs, attrs || {}); return el; };
 
@@ -3290,7 +3305,7 @@ scenario('C2 opting in paints the header and the bar, and saves the choice', asy
   const h = p.header();
   check(h.classList.contains('jellywave-colors-full') && !h.classList.contains('jellywave-colors-accent'), 'C2 the full card');
   check(jwVar(h, '--jw-accent') === '#ff0000' && jwVar(h, '--jw-surface') === '#181818' && jwVar(h, '--jw-ink') === '#eeeeee' && jwVar(h, '--jw-bg') === '#101010' && jwVar(h, '--jw-muted') === '#999999' && jwVar(h, '--jw-line') === 'rgba(255, 255, 255, 0.2)', 'C2 every token on the header');
-  check(jwVar(h, '--jw-accent-ink') === '#000' || jwVar(h, '--jw-accent-ink') === '#fff', 'C2 an ink colour for text on the accent');
+  check(jwVar(h, '--jw-accent-ink') === '#000', 'C2 dark text on a bright accent (red: luminance 0.21)');
   check(toggleOf(p).getAttribute('aria-pressed') === 'true', 'C2 the toggle reads on');
   check(barColoured(p) && jwVar(p.bar, '--jw-accent') === '#ff0000', 'C2 the bar gets the stripe');
   check(jwVar(p.document.documentElement, '--jw-accent') === '' && jwVar(p.document.body, '--jw-accent') === '', 'C2 never on the root or the body');
@@ -3327,7 +3342,7 @@ scenario('C2 values the browser refuses: accent only, or nothing', async () => {
   await q.serve();
   await playStation(q, 'item-live');
   check(jwVar(q.header(), '--jw-accent') === '' && !q.header().classList.contains('jellywave-colors-full') && !q.header().classList.contains('jellywave-colors-accent') && !barColoured(q), 'C2 without an accent nothing applies');
-  check(q.shown(toggleOf(q)), 'C2 the toggle still shows');
+  check(!q.shown(toggleOf(q)), 'C2 nothing this device can paint: no toggle (RA S2)');
 
   const ink = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), unsupported: ['#eeeeee'] });
   await ink.serve();
@@ -3342,7 +3357,7 @@ scenario('C2 values the browser refuses: accent only, or nothing', async () => {
   const r = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), noCss: true });
   await r.serve();
   await playStation(r, 'item-live');
-  check(jwVar(r.header(), '--jw-accent') === '' && !barColoured(r), 'C2 a browser without CSS.supports gets nothing');
+  check(jwVar(r.header(), '--jw-accent') === '' && !barColoured(r) && !r.shown(toggleOf(r)), 'C2 a browser without CSS.supports gets nothing, and no toggle');
 });
 
 scenario('C2 a show change repaints; the admin turning it off clears it', async () => {
@@ -3354,6 +3369,7 @@ scenario('C2 a show change repaints; the admin turning it off clears it', async 
   await p.advance(5000);
   await p.serve();
   check(jwVar(p.header(), '--jw-accent') === '#0000ff' && jwVar(p.bar, '--jw-accent') === '#0000ff', 'C2 the next tick takes the new show\'s theme');
+  check(jwVar(p.header(), '--jw-accent-ink') === '#fff', 'C2 light text on a dark accent (blue: luminance 0.07)');
   delete model.themes.live;
   await p.advance(5000);
   await p.serve();
@@ -3424,9 +3440,9 @@ scenario('C2 a save that fails puts the toggle and the colours back', async () =
   await playStation(p, 'item-live');
   toggleOf(p).click();
   await settle();
-  check(toggleOf(p).disabled, 'C2 the toggle waits for the save');
+  check(toggleOf(p).getAttribute('aria-disabled') === 'true' && !toggleOf(p).disabled, 'C2 the toggle waits for the save (aria-disabled, so it keeps focus)');
   await p.fail('DisplayPreferences/', 500);
-  check(toggleOf(p).getAttribute('aria-pressed') === 'false' && !toggleOf(p).disabled, 'C2 back to off');
+  check(toggleOf(p).getAttribute('aria-pressed') === 'false' && toggleOf(p).getAttribute('aria-disabled') === 'false', 'C2 back to off');
   check(jwVar(p.header(), '--jw-accent') === '' && !barColoured(p), 'C2 the colours go again');
   check(p.warnings.some(w => w.includes('station colours')), 'C2 a warning names what failed');
 });
@@ -3436,9 +3452,9 @@ scenario('C2 a preference that cannot be read counts as off and the toggle still
   await p.serve(r => r.url.startsWith('DisplayPreferences/'));
   await p.play('item-live');
   await p.serve(r => r.url.startsWith('DisplayPreferences/'));
-  check(toggleOf(p).disabled, 'C2 the toggle waits for the preference');
+  check(toggleOf(p).getAttribute('aria-disabled') === 'true', 'C2 the toggle waits for the preference');
   await p.fail('DisplayPreferences/', 500);
-  check(!toggleOf(p).disabled && toggleOf(p).getAttribute('aria-pressed') === 'false', 'C2 off after a failed read');
+  check(toggleOf(p).getAttribute('aria-disabled') === 'false' && toggleOf(p).getAttribute('aria-pressed') === 'false', 'C2 off after a failed read');
   toggleOf(p).click();
   await p.serve();
   const post = prefRequests(p).find(r => r.method === 'POST');
@@ -3453,6 +3469,144 @@ scenario('C2 the request fields read on light and dark themes (ui.css)', async (
   check(/background:rgba\(128,128,128,[0-9.]+\)/.test(rule) && rule.includes('color:inherit'), 'C2 a neutral translucent background and the theme\'s text colour');
   check(css.includes('.jellywave-header.jellywave-colors-full') && css.includes('.jellywave-header.jellywave-colors-accent') && css.includes('body.jellywave-station-colors .nowPlayingBar'), 'C2 both card styles and the bar stripe are in ui.css');
   check(!/:root|html\s*\{/.test(css), 'C2 ui.css sets nothing on the root');
+});
+
+// ---- C2 review round (RA): robustness, the saved opt-out, transitions, fallbacks, races.
+const ON_PREFS = () => ({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } });
+const DPA = 'DisplayPreferences/jellywave?userId=user-a';
+const keepDp = r => r.url.startsWith('DisplayPreferences/');
+
+scenario('C2r a saved opt-out reads as off', async () => {
+  const p = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'false' } } } }) });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(toggleOf(p).getAttribute('aria-pressed') === 'false' && jwVar(p.header(), '--jw-accent') === '' && !barColoured(p), 'C2r "false" is off');
+});
+
+scenario('C2r the accent style and the full card replace each other', async () => {
+  const bare = { Id: 'bare', Mode: 'dark', Tokens: { accent: '#00ff00' } };
+  const model = withThemes({ live: bare }, ON_PREFS());
+  const p = await open({ model });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(p.header().classList.contains('jellywave-colors-accent') && !p.header().classList.contains('jellywave-colors-full'), 'C2r accent only: the accent style');
+  model.themes.live = NIGHT;
+  await p.advance(5000); await p.serve();
+  check(p.header().classList.contains('jellywave-colors-full') && !p.header().classList.contains('jellywave-colors-accent'), 'C2r then the full card, the accent style gone');
+  model.themes.live = bare;
+  await p.advance(5000); await p.serve();
+  check(p.header().classList.contains('jellywave-colors-accent') && !p.header().classList.contains('jellywave-colors-full') && jwVar(p.header(), '--jw-surface') === '', 'C2r and back, the full card\'s values gone');
+  toggleOf(p).click(); await p.serve();
+  check(!p.header().classList.contains('jellywave-colors-accent'), 'C2r opting out clears the accent style too');
+});
+
+scenario('C2r missing tokens fall back: background for surface, text for muted, accent for line', async () => {
+  const sparse = { Id: 'sparse', Mode: 'dark', Tokens: { accent: '#ff0000', bg: '#101010', ink: '#eeeeee' } };
+  const p = await open({ model: withThemes({ live: sparse }, ON_PREFS()) });
+  await p.serve();
+  await playStation(p, 'item-live');
+  const h = p.header();
+  check(h.classList.contains('jellywave-colors-full'), 'C2r still the full card');
+  check(jwVar(h, '--jw-surface') === '#101010' && jwVar(h, '--jw-bg') === '#101010', 'C2r the background stands in for the surface');
+  check(jwVar(h, '--jw-muted') === '#eeeeee' && jwVar(h, '--jw-line') === '#ff0000', 'C2r text for muted, accent for line');
+});
+
+scenario('C2r no canvas: light text on the accent', async () => {
+  const p = await open({ model: colorsModel(ON_PREFS()), noCanvas: true });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(jwVar(p.header(), '--jw-accent-ink') === '#fff', 'C2r light by default');
+});
+
+scenario('C2r a read for user A that lands after the switch to user B paints nothing (RA1)', async () => {
+  const p = await open({ model: colorsModel(ON_PREFS()) });
+  await p.serve(keepDp);
+  await p.play('item-live');
+  await p.serve(keepDp);
+  check(p.pending(DPA).length === 1, 'C2r (A read pending)');
+  p.user = 'user-b';
+  await p.advance(5000);
+  await p.serve(keepDp);
+  await p.answer(DPA, { Id: 'x', CustomPrefs: { stationColors: 'true' } });
+  check(jwVar(p.header(), '--jw-accent') === '' && !barColoured(p), 'C2r B not painted by A\'s late read');
+  await p.serve();
+  check(jwVar(p.header(), '--jw-accent') === '' && !barColoured(p) && toggleOf(p).getAttribute('aria-disabled') === 'false', 'C2r B off, toggle usable');
+});
+
+scenario('C2r a failed save for user A that lands after the switch to user B leaves B alone (RA2)', async () => {
+  const p = await open({ model: colorsModel({ prefs: { 'user-b': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }) });
+  await p.serve();
+  await playStation(p, 'item-live');
+  toggleOf(p).click();
+  await settle();
+  p.user = 'user-b';
+  await p.advance(5000);
+  await p.serve(r => r.method === 'POST');
+  check(toggleOf(p).getAttribute('aria-pressed') === 'true', 'C2r B is on from B\'s own record');
+  await p.fail('DisplayPreferences/', 500);
+  check(toggleOf(p).getAttribute('aria-pressed') === 'true' && jwVar(p.header(), '--jw-accent') === '#ff0000', 'C2r A\'s failed save does not turn B off');
+});
+
+scenario('C2r a throwing ApiClient call breaks nothing (RA S1)', async () => {
+  const p = await open({ model: colorsModel() });
+  p.client.getDisplayPreferences = () => { throw new Error('boom'); };
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.advance(5000); await p.serve();
+  check(p.$('.jellywave-title-text').textContent === 'Title live', 'C2r the card still renders');
+  check(toggleOf(p).getAttribute('aria-pressed') === 'false' && toggleOf(p).getAttribute('aria-disabled') === 'false', 'C2r a throwing read counts as off');
+  p.client.updateDisplayPreferences = () => { throw new Error('null userId'); };
+  toggleOf(p).click();
+  await p.serve();
+  check(toggleOf(p).getAttribute('aria-pressed') === 'false' && toggleOf(p).getAttribute('aria-disabled') === 'false' && jwVar(p.header(), '--jw-accent') === '', 'C2r a throwing save is put back, not stuck');
+});
+
+scenario('C2r an ApiClient without the preference calls shows no toggle (RA S2)', async () => {
+  const p = await open({ model: colorsModel() });
+  delete p.client.getDisplayPreferences;
+  delete p.client.updateDisplayPreferences;
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(!p.shown(toggleOf(p)), 'C2r no toggle');
+});
+
+scenario('C2r two quick presses send one save (RA6)', async () => {
+  const p = await open({ model: colorsModel() });
+  await p.serve();
+  await playStation(p, 'item-live');
+  toggleOf(p).dispatch('click'); toggleOf(p).dispatch('click');
+  await p.serve();
+  check(prefRequests(p).filter(r => r.method === 'POST').length === 1 && toggleOf(p).getAttribute('aria-pressed') === 'true', 'C2r one save, on');
+});
+
+scenario('C2r between two themed stations the stripe follows (RA7)', async () => {
+  const p = await open({ model: withThemes({ live: NIGHT, two: DAY }, ON_PREFS()) });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(jwVar(p.bar, '--jw-accent') === '#ff0000', 'C2r A');
+  await playStation(p, 'item-two');
+  await p.advance(5000); await p.serve();
+  check(jwVar(p.bar, '--jw-accent') === '#0000ff' && jwVar(p.header(), '--jw-accent') === '#0000ff', 'C2r B');
+});
+
+scenario('C2r off the page, the admin turning it off clears the stripe (RA8)', async () => {
+  const model = colorsModel(ON_PREFS());
+  const p = await open({ model, noView: true });
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.advance(5000); await p.serve();
+  check(barColoured(p), 'C2r on');
+  delete model.themes.live;
+  await p.advance(5000); await p.serve();
+  check(!barColoured(p) && !p.document.body.classList.contains('jellywave-station-colors'), 'C2r cleared, class and all');
+});
+
+scenario('C2r admin off: no class, no variables, no request, ever (RA10)', async () => {
+  const p = await open();
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.advance(15000); await p.serve();
+  check(!p.document.body.classList.contains('jellywave-station-colors') && jwVar(p.bar, '--jw-accent') === '' && prefRequests(p).length === 0, 'C2r clean');
 });
 
 (async () => {
