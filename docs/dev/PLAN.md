@@ -3730,6 +3730,24 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
     `updateDisplayPreferences`, `CustomPrefs.stationColors`. DA verifies these calls and non-admin writes.
   - The request field fix.
   - Harness scenarios first.
+- **C1 DA (2027-01-01).** Tests first (5622209: the .NET tests did not compile; the config page harness failed the
+  new scenario), then the change (324f2d1). DA choices:
+  - The gate sits in the poller: `StationRouteIlTests` forbids the web controller from reading the configuration
+    (card S-b). The poller resolves the theme right after a state arrives (`FetchStationThemeAsync`) and stores null
+    while the setting is off.
+  - The plan's "clear every stored theme when the setting goes off" was dropped. An idle station's state, theme
+    included, is already cleared in full (`StationIdle`), and all of it is with "Show what's playing" off, so a stored
+    theme survives only on a station the poller asks, and that ask clears it.
+  - Theme values are read as JSON elements, so a non-string token drops that token, not the whole list.
+  - A 404 from `/api/themes` (an older SUB/WAVE) waits a whole lifetime before the next ask.
+  - The allow list needed no new data type: the controller only passes the snapshot's theme through.
+  - The checkbox sits in the "Live panel" section, beside the feature it changes.
+- **C1 mutant pass:** 27 mutants, all killed by a named test. Nine first failed the build, not a test (warnings as
+  errors), and were reworded to compile. Two survivors became refused values (`#fffred`, `rgb(. 1 2)`), and an
+  untested wire (the poller's `Retain`) got its own test.
+- **C1 verification:** .NET build 0 warnings, 1654 tests passed; config page harness 757, station page harness 687,
+  release test 79, manifest only "ok". The config page harness prints one "status failed" trace; main prints it too
+  (pre-existing).
 - **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
   - A mutant pass on the check, the cache and the page gates.
   - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`

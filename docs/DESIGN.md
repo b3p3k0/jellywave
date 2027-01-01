@@ -1257,6 +1257,47 @@ playback error) removes the header and builds a new one; the new one starts empt
 status for the old one is dropped (the request itself still reaches the DJ). That is consistent with "the header goes
 on stop".
 
+## Station colours (cards C1 and C2)
+
+A SUB/WAVE station has themes (`GET /api/themes`: id, name, `light` or `dark`, and CSS custom properties such as
+`--accent`, `--bg`, `--surface`, `--ink`), a station default, and optionally a theme per show. The live panel can take
+the **effective** theme, the one SUB/WAVE's own player paints: the on-air show's theme, else the station's (HI
+2027-01-01: an operator with one theme for the whole station sees it as intended). Two switches must both be on: the
+admin's `StationColorsEnabled` (the "Live panel" section of the configuration page, off by default) and the user's own
+opt-in on the panel (card C2).
+
+**Server (card C1).** `/api/state` already names the effective theme (`theme.active`), and the poller already fetches
+it with the feed for every station it asks (see "Asked only while someone listens"). After a state arrives,
+`FetchStationThemeAsync` asks `ThemeCache` for that id and stores the result beside the state
+(`NowPlayingState.UpdateStationTheme`, read through `NowPlayingSnapshot.Theme`); the Feed route copies it into
+`FeedResponse.Theme`. With the setting off, the poller stores none and never asks `/api/themes`. Turning it off reaches
+every station the poller asks at its next ask; an idle station's state, theme included, is cleared anyway (and
+everything is with "Show what's playing" off). The gate lives in the poller because the web controller never reads the
+configuration (card S-b). A failed state fetch keeps the theme stored before; a failing themes route costs a debug line.
+
+`ThemeCache` follows `ScheduleCache`: one copy per station id with its origin (a new base URL drops it), fetches one at a
+time per station, dropped for stations no longer listed. A copy is served for 10 minutes. An id the copy lacks (a theme
+the operator just added) asks again, at most once a minute. A failure keeps the same station's copy and is retried after
+a minute; without a copy a failure is not retried for a minute, or for 10 minutes when the station answers 404 (an
+older SUB/WAVE without the route). At most 64 themes are kept per station; the first of a repeated id wins.
+
+**What reaches the page.** SUB/WAVE checks a theme colour only for `;{}<>` (`controller/src/theme-tokens.ts`), so
+`url(...)` and `var(...)` pass there. `StationColors.IsColor` passes a value only when every part is colour syntax: a hex
+colour of 3, 4, 6 or 8 digits, a number (optionally in `deg`, `grad`, `rad`, `turn` or `%`), a comma, a slash,
+parentheses, a space or a tab, or a word from a fixed list (the colour functions `rgb rgba hsl hsla hwb lab lch oklab
+oklch color color-mix`, the colour spaces and hue keywords, `none`, `transparent`, `currentcolor`, the CSS named
+colours); at most 100 characters. So no value can name a URL, a variable, an attribute or anything else the browser
+would fetch or read. Whether the browser understands the value is the page's own check (`CSS.supports`, card C2). Only
+six tokens are kept, under short names: `accent`, `bg`, `surface`, `ink`, `muted`, `line`; a theme without a passing
+accent is dropped. The id must follow SUB/WAVE's rule (`^[a-z0-9][a-z0-9-]{0,31}$`) and the mode is `light`, `dark`
+or nothing. Every real value in the demo station's and SUB/WAVE's built-in themes passes (read 2027-01-01: hex,
+`rgba()`, `oklch()`, `color-mix(in oklab, …)`).
+
+Tests: `StationColorsTests` (real values pass; `url`, `var`, `env`, `attr`, gradients, quotes, backslashes,
+`!important`, `calc`, lengths and the rest refused), `ThemeCacheTests`, `StationColorsPollTests` (the real poll with the
+setting off and on, a show change, turning it off, state and themes failures, a URL change, the Feed route),
+`ConfigMigrationTests` (an older file) and the configuration page harness.
+
 ## Station route authorization (card 13)
 
 Jellyfin's default policy (`DefaultAuthorizationHandler`, 12.3) lets any API key through unrestricted and
@@ -1513,7 +1554,7 @@ new song instead. The request status poll's 3 s timer goes through the same path
 
 ## Outbound requests (card 14)
 
-Every request the plugin itself makes to a station or for one (feed, state, schedule, likes, requests,
+Every request the plugin itself makes to a station or for one (feed, state, schedule, themes, likes, requests,
 lyrics, covers, avatars, plain-stream logos, plain-stream title samples, the add-station probe) goes through
 `StationClient` (the user-driven ones first through `StationCalls`, card R2a: budgets, limiter, caches), and every
 `StationClient` call goes through one
@@ -1759,7 +1800,8 @@ whether a station is being reached.
   the limits where it reads them: see "Station per route"); and the format (`Codec`, `Container`, `BitrateKbps`,
   `SampleRate`, `Channels`, filled by the station dialog's "Check" button through the admin-only `POST
   /Jellywave/Probe`, see "Add-station probe").
-- Global: the now-playing toggle and interval, the cover-art toggle, and `LastChangedUtc`, stamped by the
+- Global: the now-playing toggle and interval, the cover-art toggle, the station colours switch (`StationColorsEnabled`,
+  card C1, off by default; an older file simply lacks it, so no migration step), and `LastChangedUtc`, stamped by the
   server on every page save (card R1; the page's value is ignored).
 - `SchemaVersion` (0 for a 0.4.x file) and the 0.4.x flat fields (`StationBaseUrl`, `StreamPath`,
   `StationName`, `StationTagline`, `StreamBitrateKbps`, `StreamSampleRate`, `StreamChannels`). Only the migration
