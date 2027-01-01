@@ -3658,3 +3658,95 @@ Track: fast lane (docs only), with a separate Codex editorial review. HI asked f
   version number, the `build.yaml` changelog (the current text is 0.5.0.0's, and it mentions the 0.4.x upgrade), the
   "Tested on" rows, and the release steps in DESIGN → Packaging.
 
+
+## Station colours: SUB/WAVE theme colours on the station card (2027-01-01)
+
+Role: PA, then DA (MI) per card, a separate RA, acceptance by MI. Track: full process (the Feed shape, a config
+setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, lower stakes than B1. Branch
+`station-colors` off main 95197d3. Plan approved by HI in session.
+
+- **Goal.** A SUB/WAVE station's theme colours on the live station card and a stripe on the playing bar. An admin
+  setting for the whole server (default off) **and** a per-user opt-in (default off) must both be on.
+- **HI's value check:** worth it with tight scope (colours only). Fonts need webfont downloads, so they are out, and
+  so are grain and skins (skins are layouts).
+- **Facts (SUB/WAVE source, plus the demo station, read 2027-01-01).**
+  - `GET /api/state` already carries `theme.active`: the effective theme, i.e. the on-air show's `themeId`, else the
+    station default (`controller/src/routes/public.ts`). The poller already fetches `/api/state` each cycle.
+  - `GET /api/themes` returns `{active, activeSource, stationDefault, activeShow, themes:[{id,name,mode,tokens}]}`,
+    about 6 KB (demo: 8 themes). Colour tokens come from `controller/src/theme-tokens.ts`. A token a theme leaves out
+    falls back to SUB/WAVE's mode baseline.
+  - Values use `oklch()` and `color-mix()`. SUB/WAVE checks them only with `/^[^;{}<>]{1,100}$/`, so `url(...)`
+    passes. Old WebViews lack `oklch`, and an unsupported value inside `var()` breaks the property without falling
+    back.
+  - jellyfin-web 12.4 keeps the user theme per device (`userSettings.theme()` reads `appTheme` with
+    `enableOnServer=false`, so `localStorage` `<userId>-appTheme`). Per-device user custom CSS and "disable server
+    custom CSS" work the same way.
+  - Today the card uses only neutral greys and `inherit` (`Web/ui.css`), so it fits any Jellyfin theme.
+- **HI decisions (2027-01-01).**
+  - Theme source: **the effective theme** (the show's pin, else the station default). An operator with one theme for
+    the whole station sees their station shown as intended.
+  - Style: **B, full card.** The card takes the theme's background (surface), text, muted text, lines and accent;
+    the buttons are filled with the accent, in an ink colour picked for contrast; the bar gets a 3 px accent stripe.
+    HI chose from a side-by-side sheet (S0 below). **A, accent** (outline, a 10 % tint, accent icons, text kept
+    Jellyfin's) stays as the automatic fallback when the browser refuses the background or text colour.
+  - User opt-in: a palette toggle on the card, shown only when the feed carries a theme (admin on). Saved per user on
+    the server in Jellyfin DisplayPreferences (Jellywave's own record), so it follows the user to every device.
+  - The request fields get a background that reads on light and dark Jellyfin themes (today a dark translucent box,
+    muddy grey on Jellyfin Light). Part of C2, its own `fix:` commit.
+- **S0, side-by-side spike (done 2027-01-01, no repo change).** The CSS was injected at runtime by headless Chromium
+  on local Jellyfin 12.4 with the demo station playing and real tokens from its `/api/themes`. The grid: 2 variants ×
+  4 themes (classic-light, cyberpunk, blueprint, vinyl) × Jellyfin Dark, Light, ElegantFin and Ultrachromic (server
+  custom CSS), plus Dark at phone width; 81 shots. Findings:
+  1. A's tint layer painted over the text; fixed with `isolation:isolate` and `z-index:-1`.
+  2. Ultrachromic forces the background of `.emby-button.raised`: B's buttons went grey with the accent's ink
+     colour. Fixed by setting background and colour as a pair with `!important`, scoped to
+     `.jellywave-header.jellywave-colors-full`.
+  3. The theme is per device (above), so the final matrix adds a user custom CSS case.
+  4. Pre-existing: the request fields on Jellyfin Light (the HI decision above).
+  Settings restored and read back after the run.
+- **C1, server.**
+  - `StationState` gains `theme.active`.
+  - A `ThemeCache`, modelled on `ScheduleCache`, holds `/api/themes` per station, keyed by station id and origin:
+    10 minutes; an early refetch, at most once a minute, when `theme.active` names an id the copy lacks; a failure
+    keeps the same station's last copy; a new station URL drops it; fetches per station one at a time.
+  - A pure `StationColors` check lets a value through only if it is made of hex colours, numbers with units, commas,
+    parentheses, whitespace and `/`, plus identifiers from a fixed list: `rgb rgba hsl hsla hwb lab lch oklab oklch
+    color-mix color in srgb srgb-linear display-p3 transparent`, plus the CSS named colours. At most 100
+    characters. It refuses `url`, `var`, `env`, `attr`, `image`, quotes, backslashes and `;{}<>`. Only the colour
+    keys are kept. `mode` must be `light` or `dark`, else it is dropped.
+  - `FeedResponse.Theme` (a `FeedTheme` type in its own file: `Id`, `Mode`, the checked tokens) is set only when the
+    setting is on and the effective theme resolves. It joins the data types `StationRouteIlTests` walks.
+  - `PluginConfiguration.StationColorsEnabled` (default false; no migration, DA confirms), a checkbox on the config
+    page. With the setting off, the server never calls `/api/themes`.
+  - DA checks what `/api/themes` answers on a private station and makes sure that fails quietly.
+  - Self-hoster impact: no new hosts; one more GET to stations already polled, only while the setting is on.
+- **C2, page.**
+  - On the header element only (never `:root`), each token is set as `--jw-*`, provided `CSS.supports('color', v)`.
+    With no accent, nothing applies. Without a background or text colour, it falls back to A.
+  - Repaint on a theme change. Clear on a switch, a stop, a session change or an opt-out.
+  - The bar's variable and the body class follow the playing station's feed, so the stripe also shows off the
+    tile's page.
+  - The toggle: `ApiClient.getDisplayPreferences('jellywave', userId, 'jellywave')` /
+    `updateDisplayPreferences`, `CustomPrefs.stationColors`. DA verifies these calls and non-admin writes.
+  - The request field fix.
+  - Harness scenarios first.
+- **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
+  - A mutant pass on the check, the cache and the page gates.
+  - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
+    value is dropped and logged).
+  - The final matrix: Jellyfin Dark, Light, Apple TV, Blue Radiance, Purple Haze, WMC; ElegantFin and Ultrachromic;
+    a user custom CSS case; three hostile snippets (a forced bar background, `button{color:red!important}`,
+    `*{transition:all 1s}`); desktop and phone; toggle off and on. Automated checks: console errors, computed
+    colours, the bar visible.
+  - The Android emulator (tablet), then an HI device check on the test host from a numbered table.
+- **Docs.** DESIGN (station page, the cache under outbound requests), THREAT-MODEL (a new row: station-supplied CSS
+  values are checked on the server and in the browser and never start a request), GUIDE (the setting, the toggle,
+  custom CSS notes), LESSONS_LEARNED.
+- **Out of scope.** Fonts, grain, skins; plain streams; grid tiles and the details page; Jellyfin's own accent.
+- **Git steps.**
+  1. This plan (`docs:`).
+  2. C1, then C2: tests (`test:`), the change (`feat:`, plus the field `fix:`), docs (`docs:`). Staged by name.
+  3. A separate RA per card.
+  4. Push (HI).
+  5. A PR into main, text drafted for HI approval.
+  6. HI merges (squash). Switch to main, pull, and MI hands HI the branch delete commands.
