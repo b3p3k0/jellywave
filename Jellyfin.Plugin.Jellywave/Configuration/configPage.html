@@ -21,6 +21,9 @@
             /* jellyfin-web loads the emby-textarea layout lazily; without it the box is a tiny inline one. Fixed at
                5 lines: 280 characters fill about 3 on a desktop and scroll on a phone. */
             #JellywaveConfigPage #edNotes { box-sizing: border-box; display: block; width: 100%; margin: 0; padding: 0.35em 0.25em; font: inherit; font-size: 110%; line-height: 1.4; height: calc(5 * 1.4em + 0.7em) !important; resize: none; overflow-y: auto; }
+            /* The same for the cover network lists (card B1): 4 lines, taller on demand. */
+            #JellywaveConfigPage #CoverBlockedNetworks, #JellywaveConfigPage #CoverAllowedNetworks { box-sizing: border-box; display: block; width: 100%; margin: 0; padding: 0.35em 0.25em; font: inherit; font-size: 110%; line-height: 1.4; height: calc(4 * 1.4em + 0.7em); resize: vertical; overflow-y: auto; }
+            #JellywaveConfigPage #coverBuiltInRanges { margin-bottom: 1.8em; }
             #JellywaveConfigPage summary { cursor: pointer; padding: 0.3em 0; }
             /* Status heads (card L5c): each colour has at least 3:1 contrast on #101010 and on #ffffff; the symbol carries the meaning without colour. */
             #JellywaveConfigPage .jwHead { font-weight: 600; }
@@ -220,12 +223,12 @@
                         </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="CoverBlockedNetworks">Never fetch covers from these networks</label>
-                            <textarea id="CoverBlockedNetworks" is="emby-textarea" class="emby-textarea" rows="3" spellcheck="false" autocomplete="off"></textarea>
+                            <textarea id="CoverBlockedNetworks" is="emby-textarea" class="emby-textarea" rows="4" spellcheck="false" autocomplete="off"></textarea>
                             <div class="fieldDescription">One per line: an address (203.0.113.7) or a network (203.0.113.0/24, 2001:db8:1::/48). For networks of yours this server cannot see, such as your public IPv6 prefix when Jellyfin runs in Docker. This list wins over the one below.</div>
                         </div>
                         <div class="inputContainer">
                             <label class="inputLabel inputLabelUnfocused" for="CoverAllowedNetworks">Fetch covers from these networks anyway</label>
-                            <textarea id="CoverAllowedNetworks" is="emby-textarea" class="emby-textarea" rows="3" spellcheck="false" autocomplete="off"></textarea>
+                            <textarea id="CoverAllowedNetworks" is="emby-textarea" class="emby-textarea" rows="4" spellcheck="false" autocomplete="off"></textarea>
                             <div class="fieldDescription">One per line, no wider than /8 (10.0.0.0/8 is the widest). For a station on your own network that sends its own covers, such as an Icecast server at 192.168.1.50. Opens only private addresses and the networks this server is on or that Jellyfin counts as LAN networks (Dashboard → Networking).</div>
                         </div>
                         <div class="fieldDescription" id="coverBuiltInRanges">Always refused, whatever the lists say: loopback (127.0.0.0/8, ::1), link-local and cloud metadata (169.254.0.0/16, fe80::/10), 0.0.0.0/8, multicast and reserved (224.0.0.0/4, 240.0.0.0/4, ff00::/8), and the documentation and benchmarking ranges. Refused unless allowed above: private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7), the networks this server is on, and Jellyfin's LAN networks.</div>
