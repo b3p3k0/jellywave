@@ -27,4 +27,8 @@ public sealed class StationState
     /// <summary>Gets or sets the lyrics flag.</summary>
     [JsonPropertyName("lyrics")]
     public LyricsFlag? Lyrics { get; set; }
+
+    /// <summary>Gets or sets the effective theme (station colours, card C1).</summary>
+    [JsonPropertyName("theme")]
+    public ThemeInfo? Theme { get; set; }
 }

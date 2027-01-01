@@ -190,6 +190,13 @@
                         <h2 class="sectionTitle">Live panel</h2>
                         <div class="fieldDescription">Optional. Install <a is="emby-linkbutton" class="button-link" href="https://github.com/IAmParadox27/jellyfin-plugin-file-transformation" target="_blank" rel="noopener noreferrer">File Transformation</a> to get a live panel on the tile's page. Everything else works without it.</div>
                         <div class="fieldDescription" id="webUiStatus">Checking…</div>
+                        <div class="checkboxContainer checkboxContainer-withDescription">
+                            <label class="emby-checkbox-label">
+                                <input id="StationColorsEnabled" name="StationColorsEnabled" type="checkbox" is="emby-checkbox" />
+                                <span>Let the live panel take a SUB/WAVE station's colours</span>
+                            </label>
+                            <div class="fieldDescription checkboxFieldDescription">The panel can show the station's theme colours: the on-air show's theme, or else the station's own. Each user turns this on for themselves with the palette button on the panel; it stays off for everyone until they do. While this is on, the server also asks each SUB/WAVE station it already follows for its list of themes: about every 10 minutes, at most once a minute.</div>
+                        </div>
                     </div>
 
                     <details class="verticalSection" id="advancedSettings">
@@ -1039,6 +1046,7 @@
                     el('NowPlayingEnabled').checked = !!config.NowPlayingEnabled;
                     el('CoverArtEnabled').checked = config.CoverArtEnabled !== false;
                     el('PlainCoverArtEnabled').checked = !!config.PlainCoverArtEnabled;
+                    el('StationColorsEnabled').checked = !!config.StationColorsEnabled;
                     el('CoverBlockedNetworks').value = (config.CoverBlockedNetworks || []).join('\n');
                     el('CoverAllowedNetworks').value = (config.CoverAllowedNetworks || []).join('\n');
                     state.savedList = listSignature(state.stations);
@@ -1061,6 +1069,7 @@
                     config.NowPlayingEnabled = el('NowPlayingEnabled').checked;
                     config.CoverArtEnabled = el('CoverArtEnabled').checked;
                     config.PlainCoverArtEnabled = el('PlainCoverArtEnabled').checked;
+                    config.StationColorsEnabled = el('StationColorsEnabled').checked;
                     config.CoverBlockedNetworks = networkLines(el('CoverBlockedNetworks').value);
                     config.CoverAllowedNetworks = networkLines(el('CoverAllowedNetworks').value);
                     config.NowPlayingPollSeconds = pollSeconds();

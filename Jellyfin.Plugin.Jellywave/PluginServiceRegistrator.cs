@@ -57,6 +57,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<LiveItemFinder>();
         serviceCollection.AddSingleton<RenameBridge>();
         serviceCollection.AddSingleton<ScheduleCache>();
+        serviceCollection.AddSingleton<ThemeCache>();
         serviceCollection.AddSingleton<IUserStore, UserManagerStore>();
         // The channel's IsEnabledFor reads users through a class that cannot write them (not an IUserStore).
         serviceCollection.AddSingleton<IUserReader, UserManagerReader>();

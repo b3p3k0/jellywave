@@ -426,6 +426,24 @@ public class ConfigMigrationTests
         Assert.Equal(Save(config), Save(copy));
     }
 
+    /// <summary>Station colours (card C1): a file saved before the setting existed loads with it off, and on survives a
+    /// save, so no migration step is needed.</summary>
+    [Fact]
+    public void Station_colours_are_off_in_an_older_file_and_survive_a_save_when_on()
+    {
+        var saved = Save(new PluginConfiguration { SchemaVersion = 1 });
+        var older = System.Text.RegularExpressions.Regex.Replace(saved, @"\s*<StationColorsEnabled>[^<]*</StationColorsEnabled>", string.Empty);
+        Assert.DoesNotContain("StationColorsEnabled", older, StringComparison.Ordinal);
+
+        var (config, unknown) = LoadReporting(older);
+        Assert.False(config.StationColorsEnabled);
+        Assert.Empty(unknown);
+        Assert.False(ConfigMigration.Migrate(config, Id));
+
+        config.StationColorsEnabled = true;
+        Assert.True(Load(Save(config)).StationColorsEnabled);
+    }
+
     [Fact]
     public void The_new_shape_round_trips_through_the_page_save_json()
     {

@@ -3658,3 +3658,177 @@ Track: fast lane (docs only), with a separate Codex editorial review. HI asked f
   version number, the `build.yaml` changelog (the current text is 0.5.0.0's, and it mentions the 0.4.x upgrade), the
   "Tested on" rows, and the release steps in DESIGN → Packaging.
 
+
+## Station colours: SUB/WAVE theme colours on the station card (2027-01-01)
+
+Role: PA, then DA (MI) per card, a separate RA, acceptance by MI. Track: full process (the Feed shape, a config
+setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, lower stakes than B1. Branch
+`station-colors` off main 95197d3. Plan approved by HI in session.
+
+- **Goal.** A SUB/WAVE station's theme colours on the live station card and a stripe on the playing bar. An admin
+  setting for the whole server (default off) **and** a per-user opt-in (default off) must both be on.
+- **HI's value check:** worth it with tight scope (colours only). Fonts need webfont downloads, so they are out, and
+  so are grain and skins (skins are layouts).
+- **Facts (SUB/WAVE source, plus the demo station, read 2027-01-01).**
+  - `GET /api/state` already carries `theme.active`: the effective theme, i.e. the on-air show's `themeId`, else the
+    station default (`controller/src/routes/public.ts`). The poller already fetches `/api/state` each cycle.
+  - `GET /api/themes` returns `{active, activeSource, stationDefault, activeShow, themes:[{id,name,mode,tokens}]}`,
+    about 6 KB (demo: 8 themes). Colour tokens come from `controller/src/theme-tokens.ts`. A token a theme leaves out
+    falls back to SUB/WAVE's mode baseline.
+  - Values use `oklch()` and `color-mix()`. SUB/WAVE checks them only with `/^[^;{}<>]{1,100}$/`, so `url(...)`
+    passes. Old WebViews lack `oklch`, and an unsupported value inside `var()` breaks the property without falling
+    back.
+  - jellyfin-web 12.4 keeps the user theme per device (`userSettings.theme()` reads `appTheme` with
+    `enableOnServer=false`, so `localStorage` `<userId>-appTheme`). Per-device user custom CSS and "disable server
+    custom CSS" work the same way.
+  - Today the card uses only neutral greys and `inherit` (`Web/ui.css`), so it fits any Jellyfin theme.
+- **HI decisions (2027-01-01).**
+  - Theme source: **the effective theme** (the show's pin, else the station default). An operator with one theme for
+    the whole station sees their station shown as intended.
+  - Style: **B, full card.** The card takes the theme's background (surface), text, muted text, lines and accent;
+    the buttons are filled with the accent, in an ink colour picked for contrast; the bar gets a 3 px accent stripe.
+    HI chose from a side-by-side sheet (S0 below). **A, accent** (outline, a 10 % tint, accent icons, text kept
+    Jellyfin's) stays as the automatic fallback when the browser refuses the background or text colour.
+  - User opt-in: a palette toggle on the card, shown only when the feed carries a theme (admin on). Saved per user on
+    the server in Jellyfin DisplayPreferences (Jellywave's own record), so it follows the user to every device.
+  - The request fields get a background that reads on light and dark Jellyfin themes (today a dark translucent box,
+    muddy grey on Jellyfin Light). Part of C2, its own `fix:` commit.
+- **S0, side-by-side spike (done 2027-01-01, no repo change).** The CSS was injected at runtime by headless Chromium
+  on local Jellyfin 12.4 with the demo station playing and real tokens from its `/api/themes`. The grid: 2 variants ×
+  4 themes (classic-light, cyberpunk, blueprint, vinyl) × Jellyfin Dark, Light, ElegantFin and Ultrachromic (server
+  custom CSS), plus Dark at phone width; 81 shots. Findings:
+  1. A's tint layer painted over the text; fixed with `isolation:isolate` and `z-index:-1`.
+  2. Ultrachromic forces the background of `.emby-button.raised`: B's buttons went grey with the accent's ink
+     colour. Fixed by setting background and colour as a pair with `!important`, scoped to
+     `.jellywave-header.jellywave-colors-full`.
+  3. The theme is per device (above), so the final matrix adds a user custom CSS case.
+  4. Pre-existing: the request fields on Jellyfin Light (the HI decision above).
+  Settings restored and read back after the run.
+- **C1, server.**
+  - `StationState` gains `theme.active`.
+  - A `ThemeCache`, modelled on `ScheduleCache`, holds `/api/themes` per station, keyed by station id and origin:
+    10 minutes; an early refetch, at most once a minute, when `theme.active` names an id the copy lacks; a failure
+    keeps the same station's last copy; a new station URL drops it; fetches per station one at a time.
+  - A pure `StationColors` check lets a value through only if it is made of hex colours, numbers with units, commas,
+    parentheses, whitespace and `/`, plus identifiers from a fixed list: `rgb rgba hsl hsla hwb lab lch oklab oklch
+    color-mix color in srgb srgb-linear display-p3 transparent`, plus the CSS named colours. At most 100
+    characters. It refuses `url`, `var`, `env`, `attr`, `image`, quotes, backslashes and `;{}<>`. Only the colour
+    keys are kept. `mode` must be `light` or `dark`, else it is dropped.
+  - `FeedResponse.Theme` (a `FeedTheme` type in its own file: `Id`, `Mode`, the checked tokens) is set only when the
+    setting is on and the effective theme resolves. It joins the data types `StationRouteIlTests` walks.
+  - `PluginConfiguration.StationColorsEnabled` (default false; no migration, DA confirms), a checkbox on the config
+    page. With the setting off, the server never calls `/api/themes`.
+  - DA checks what `/api/themes` answers on a private station and makes sure that fails quietly.
+  - Self-hoster impact: no new hosts; one more GET to stations already polled, only while the setting is on.
+- **C2, page.**
+  - On the header element only (never `:root`), each token is set as `--jw-*`, provided `CSS.supports('color', v)`.
+    With no accent, nothing applies. Without a background or text colour, it falls back to A.
+  - Repaint on a theme change. Clear on a switch, a stop, a session change or an opt-out.
+  - The bar's variable and the body class follow the playing station's feed, so the stripe also shows off the
+    tile's page.
+  - The toggle: `ApiClient.getDisplayPreferences('jellywave', userId, 'jellywave')` /
+    `updateDisplayPreferences`, `CustomPrefs.stationColors`. DA verifies these calls and non-admin writes.
+  - The request field fix.
+  - Harness scenarios first.
+- **C1 DA (2027-01-01).** Tests first (5622209: the .NET tests did not compile; the config page harness failed the
+  new scenario), then the change (324f2d1). DA choices:
+  - The gate sits in the poller: `StationRouteIlTests` forbids the web controller from reading the configuration
+    (card S-b). The poller resolves the theme right after a state arrives (`FetchStationThemeAsync`) and stores null
+    while the setting is off.
+  - The plan's "clear every stored theme when the setting goes off" was dropped. An idle station's state, theme
+    included, is already cleared in full (`StationIdle`), and all of it is with "Show what's playing" off. (The claim
+    that the next ask always clears it was false while the state fetch failed: RA R1 below.)
+  - Theme values are read as JSON elements, so a non-string token drops that token, not the whole list.
+  - A 404 from `/api/themes` (an older SUB/WAVE) waits a whole lifetime before the next ask.
+  - The allow list needed no new data type because the controller only passed the snapshot's theme through; wrong,
+    see RA R2 below.
+  - The checkbox sits in the "Live panel" section, beside the feature it changes.
+- **C1 RA review (separate agent): revise**, two Required, no Blocker. `IsColor` held against every bypass tried
+  (escapes, comments, Unicode look-alikes, control characters, all 65,536 UTF-16 code units); the cache matched its
+  comments. MI took:
+  - **R1.** Turning the setting off did not clear a theme while `/api/state` failed or answered `null` (both returned
+    before the theme step). Fix: with the setting off, the theme is cleared before the state fetch. Tests for both.
+  - **R2.** `StationTheme` reached the framework (through `FeedResponse`) without the IL walk: a getter leaking a
+    station URL passed. Fix: the plan's own design, a route-owned `FeedTheme` the controller copies into; both types
+    are listed and walked, and the same leak mutant on either now fails. `ThemeInfo` is not listed: the routes never
+    read it, and the allow list refuses unused entries.
+  - **S1.** A show pinned to a deleted theme: SUB/WAVE's `/state` keeps the pin, its player paints the station
+    default. Now the card paints `stationDefault` too, and an id a fetch confirmed absent costs no fetch a minute.
+  - **S2.** A listed theme the check refuses no longer looks new (the copy keeps the listed ids).
+  - **S3.** The request rate is stated as "about every 10 minutes, at most once a minute" (page, THREAT-MODEL).
+  - **N1.** `IsColor` needs at least one hex, number or word. **N2.** Deviations recorded here: `FeedTheme` (see
+    R2); `/api/themes` is public in SUB/WAVE (no station password), so a private station needs nothing special.
+    **N3, N4** documented in DESIGN (a hanging themes route; a `theme` field of another shape).
+  - Not taken: making `PluginCalls` follow the property types of listed data types (RA's optional wider change; it
+    predates C1). Left for HI as a possible follow-up.
+  - Round mutants: 13 (the RA's two leak getters, R1, S1, S2, the absent mark, N1, the copied dictionary), all killed;
+    one survivor (the absent mark's reset) got its own test.
+- **C1 RA re-check: accept**, no Blocker or Required; both fixes confirmed with the RA's own mutants (R1: three tests
+  fail without the early clear; R2: the leak getter on either type fails the IL test); `ThemeInfo` unlisted judged
+  acceptable (the routes never read it). Nits: N-b taken (the absent set has its own cap, `MaxAbsentIds`); N-a kept as
+  documented (a just-added theme shows the station default for up to a minute until the early refetch).
+- **C1 accepted 2027-01-01 (MI, after the separate RA's accept).** The HI check runs with C2, on the whole feature.
+- **C1 mutant pass:** 27 mutants, all killed by a named test. Nine first failed the build, not a test (warnings as
+  errors), and were reworded to compile. Two survivors became refused values (`#fffred`, `rgb(. 1 2)`), and an
+  untested wire (the poller's `Retain`) got its own test.
+- **C1 verification:** .NET build 0 warnings, 1654 tests passed; config page harness 757, station page harness 687,
+  release test 79, manifest only "ok". The config page harness prints one "status failed" trace; main prints it too
+  (pre-existing).
+- **C2 DA (2027-01-01).** Tests first (1ba9062: 19 checks failing), then the request field fix (43c3b0b, HI decision)
+  and the page (15b7ac4). DA choices: the preference is read only when a feed carries a theme (admin-off users cost no
+  request); the stripe clears in `markBar` whenever the current item is not the station that painted it (the page
+  mutant pass found a switch kept the old stripe until the next feed); the full card sets the button fill and text as a
+  pair with `!important` (S0, Ultrachromic). Page mutant pass: 29 mutants, all killed after three new checks.
+- **C2 verification.** Build `72a99350…` on local Jellyfin 12.4 with a stub SUB/WAVE on the Docker bridge (switchable
+  active theme, a hostile theme, an endless MP3): off asks nothing; on serves the effective theme with one
+  `/api/themes`; a show change is served from the copy; the hostile theme's `url()` and `var()` are dropped and nothing
+  ever asked for the beacon; a deleted pin paints the station default; off clears it at the next poll; no server
+  warnings. Browser matrix: 12 looks × 2 stations (light demo, dark stub) and phone width for three, off then on through
+  the real toggle: 30 of 30 loads pass (the transition snippet's first run misread its own probe; fixed in the script).
+- **C2 RA review (separate agent): accept**, no Blocker or Required; 38 RA mutants and 10 RA scenarios. MI took:
+  S1 (a throwing ApiClient call: `new Promise` around both calls); S2 (no toggle where nothing can be painted or the
+  preference calls are missing; MI's UX call, HI may reverse it); S3 (`aria-disabled` instead of `disabled`, and the
+  pressed toggle filled with the accent); S4 (a fake canvas: the ink colour is now checked); S5 and the RA's sketches
+  (a saved opt-out, accent/full transitions, the three fallbacks, late read and failed save after a user switch, a
+  double press, themed A to B, admin off off the page, admin-off users); N1, N2, N4 (docs). N3 (a cheap clear on every
+  tick) left as is. Tests eaf3c30 (11 failing), fix 235f411; 17 round mutants, all killed. Build `f108a137…` re-run on
+  five looks: 13 of 13 loads pass.
+- **C2 emulator check** (AVD `TabS6Lite_api35`, Jellyfin Android 2.7.3, build `f108a137…`): the stub station's card
+  painted at once from the choice saved in the desktop browser (so it follows the user), the stripe on the bar; the
+  toggle turned it off, and it stayed off after a force-close. WebView console: no Jellywave warning (one `e is not
+  defined` from a `blob:` script, not Jellywave's: the page makes blob URLs for portrait images only).
+- **C2 RA re-check: accept**, no Blocker, Required or Suggested; every round-1 survivor killed by the RA's own
+  mutants; 9 harmless survivors (equivalent or double-covered). Nit N-a taken: GUIDE and DESIGN describe the accent
+  style in full.
+- **C2 accepted 2027-01-01 (MI, after the separate RA's accept).** Open before the PR: a non-admin user's own
+  preference save, checked live (HI decision), and HI's device check.
+- **Non-admin check (HI approved a throwaway user, 2027-01-01), local Jellyfin 12.4.** As a new non-admin user: their
+  own `DisplayPreferences/jellywave` read 200, save 204, read back `true`; the admin's record read 403, write 403, left
+  unchanged. The real page as that user (headless): the saved choice painted the stub station's full card and stripe;
+  the toggle turned both off and saved `false`; no console error. The user was then removed and the dev server's plugin
+  configuration, branding CSS and stations restored and read back.
+- **HI device check (2027-01-01), test host build `f108a137…`: all 11 steps pass** (MI first checked the installed
+  checksum, the restart log and the served `ui.js?v=187e79391380`). Desktop: the admin checkbox, the palette toggle,
+  the cream card with red buttons and the bar line, kept after a reload. Galaxy Tab S6 Lite and Pixel 9, Jellyfin
+  Android 2.7.3: the choice followed the account, turned off and on, held after a force-close. Jellyfin Light: the
+  request fields readable. The admin switch off removed the toggle and the colours.
+- **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
+  - A mutant pass on the check, the cache and the page gates.
+  - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
+    value is dropped and logged).
+  - The final matrix: Jellyfin Dark, Light, Apple TV, Blue Radiance, Purple Haze, WMC; ElegantFin and Ultrachromic;
+    a user custom CSS case; three hostile snippets (a forced bar background, `button{color:red!important}`,
+    `*{transition:all 1s}`); desktop and phone; toggle off and on. Automated checks: console errors, computed
+    colours, the bar visible.
+  - The Android emulator (tablet), then an HI device check on the test host from a numbered table.
+- **Docs.** DESIGN (station page, the cache under outbound requests), THREAT-MODEL (a new row: station-supplied CSS
+  values are checked on the server and in the browser and never start a request), GUIDE (the setting, the toggle,
+  custom CSS notes), LESSONS_LEARNED.
+- **Out of scope.** Fonts, grain, skins; plain streams; grid tiles and the details page; Jellyfin's own accent.
+- **Git steps.**
+  1. This plan (`docs:`).
+  2. C1, then C2: tests (`test:`), the change (`feat:`, plus the field `fix:`), docs (`docs:`). Staged by name.
+  3. A separate RA per card.
+  4. Push (HI).
+  5. A PR into main, text drafted for HI approval.
+  6. HI merges (squash). Switch to main, pull, and MI hands HI the branch delete commands.

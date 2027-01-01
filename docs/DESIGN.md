@@ -1257,6 +1257,107 @@ playback error) removes the header and builds a new one; the new one starts empt
 status for the old one is dropped (the request itself still reaches the DJ). That is consistent with "the header goes
 on stop".
 
+## Station colours (cards C1 and C2)
+
+A SUB/WAVE station has themes (`GET /api/themes`: id, name, `light` or `dark`, and CSS custom properties such as
+`--accent`, `--bg`, `--surface`, `--ink`), a station default, and optionally a theme per show. The live panel can take
+the **effective** theme, the one SUB/WAVE's own player paints: the on-air show's theme, else the station's (HI
+2027-01-01: an operator with one theme for the whole station sees it as intended). Two switches must both be on: the
+admin's `StationColorsEnabled` (the "Live panel" section of the configuration page, off by default) and the user's own
+opt-in on the panel (card C2).
+
+**Server (card C1).** `/api/state` already names the effective theme (`theme.active`), and the poller already fetches
+it with the feed for every station it asks (see "Asked only while someone listens"). After a state arrives,
+`FetchStationThemeAsync` asks `ThemeCache` for that id and stores the result beside the state
+(`NowPlayingState.UpdateStationTheme`, read through `NowPlayingSnapshot.Theme`); the Feed route copies it into its own
+`FeedTheme` (`FeedResponse.Theme`), so both types are walked by the station-route IL rule. With the setting off, the
+poller stores none for every station it asks, before the state fetch, so a failing or empty state cannot keep a theme
+(RA R1), and it never asks `/api/themes`. A station not asked this poll keeps its theme until its next ask (at most one
+interval; a woken poll skips stations already asked); an idle station's state, theme included, is cleared anyway, and
+everything is with "Show what's playing" off. The gate lives in the poller because the web controller never reads the
+configuration (card S-b). With the setting on, a failed state fetch keeps the theme stored before, and a failing themes
+route costs a debug line. The themes fetch runs on the station's poll path after the state, so a hanging `/api/themes`
+can lengthen that station's fetch by up to the 8 s request budget, at most once a minute (RA N3). `state.theme` is read
+as an object, as SUB/WAVE has always sent it; another JSON shape there would fail the whole state fetch (RA N4).
+
+`ThemeCache` follows `ScheduleCache`: one copy per station id with its origin (a new base URL drops it), fetches one at a
+time per station, dropped for stations no longer listed. A copy is served for 10 minutes. It remembers every id the
+station listed (at most 256), the themes that passed the check (at most 64; the first of a repeated id wins) and the
+station's `stationDefault`. An id the station did not list (a theme the operator just added) asks again, at most once a
+minute; an id that fetch still does not find (a show pinned to a deleted theme: SUB/WAVE's `/state` keeps naming the pin)
+is not asked about again before the copy's lifetime ends. Either way the card paints the station's default meanwhile,
+as SUB/WAVE's own player does for a stale pin (`util/theme-provenance.ts`; RA S1). A listed theme the check refused
+gives no theme and costs no early fetch (RA S2). A failure keeps the same station's copy and is retried after a minute;
+without a copy a failure is not retried for a minute, or for 10 minutes when the station answers 404 (an older SUB/WAVE
+without the route). `/api/themes` is public in SUB/WAVE (no station password, `routes/public.ts`); a private station's
+refusal would count as a failure.
+
+**Page (card C2).** The SUB/WAVE header's actions carry a palette toggle (`jellywave-colors-toggle`, "Station
+colours", `aria-pressed`, filled with the accent while on). It shows only while the header's feed carries a `Theme`
+(never while the admin setting is off) and this browser can paint it (see below) through an ApiClient that has the two
+preference calls; a button that changes nothing on this device would read as broken (RA S2; the choice still applies
+on the user's other devices). The user's choice is their own Jellyfin display preferences record, id and client
+`jellywave` (`ApiClient.getDisplayPreferences` / `updateDisplayPreferences`, jellyfin-apiclient 1.11.0: `GET`/`POST
+/DisplayPreferences/jellywave?userId=&client=`), `CustomPrefs.stationColors = 'true'`; jellyfin-web's own records
+(`usersettings`, client `emby`) are never touched. It is read once per session key, when a feed first carries a theme
+this browser can paint, so a user who never sees one costs no request; a failed read (a transient one included) counts
+as off for the session. Both calls start inside `new Promise`, so a throwing ApiClient is a failed read or save, never a
+broken card or a stuck toggle (RA S1). The toggle is `aria-disabled` (not `disabled`, which would drop keyboard and TV
+focus, RA S3) until the read answers and while a save is in flight; a save copies the record it read and changes only
+that key (after a failed read, a record of its own), paints at once, and puts the choice back with a warning if the save
+fails. Replies are dropped after a session change. Opted in, the header gets custom properties (`--jw-accent`,
+`--jw-accent-ink`, `--jw-surface`, `--jw-bg`, `--jw-ink`, `--jw-muted`, `--jw-line`) through `style.setProperty` on
+the header element itself, and the playing bar gets `--jw-accent` on `.nowPlayingBar` plus `body.jellywave-station-colors`
+for its 3 px stripe (`::after`); nothing is set on the document's root. Each value is set only when
+`CSS.supports('color', value)` takes it (older TV WebViews lack `oklch` and `color-mix`, and an unsupported value
+inside `var()` would break the property rather than fall back); without `CSS.supports` nothing is painted. No accent:
+nothing. No usable surface (the background stands in) or text colour: the accent style (`jellywave-colors-accent`: a
+1 px accent outline, a 10 % accent tint behind the content, accent rings on the cover and the buttons, the accent on the
+heart, the panel markers and the schedule's current row; text in Jellyfin's colours). Otherwise the full card
+(`jellywave-colors-full`: surface background, theme text, line outline, accent buttons; muted falls back to the text
+colour, line to the accent). The buttons' text colour (`--jw-accent-ink`) is black or white by the accent's WCAG
+relative luminance (above 0.18: black), which the browser resolves on a detached 1×1 canvas, so any colour syntax it
+supports works; no canvas, white. The full card sets the Stop and Send fill and text as a pair with `!important`,
+scoped to `.jellywave-header.jellywave-colors-full`: Ultrachromic forces `.emby-button.raised`'s background, which left
+grey buttons with the accent's ink colour (S0). The stripe follows the playing SUB/WAVE station's feed (the same path
+as the bar repaint, so also off the tile's page) and is cleared by `markBar` whenever the current item is not the
+station that painted it: a stop, another item, a plain stream, a switch to another station at once (not when the next
+feed arrives; the mutant pass found that), and a station re-checked into a plain stream under the same id. A session
+change drops the choice and clears the stripe. The request fields use a neutral grey tint (`rgba(128,128,128,.12)`)
+and border instead of the dark box (`rgba(0,0,0,.25)`), which read muddy on Jellyfin Light (HI decision).
+
+Checked in a browser (headless Chromium on local Jellyfin 12.4, a stub SUB/WAVE with switchable themes and the demo
+station): Jellyfin Dark, Light, Apple TV, Blue Radiance, Purple Haze and WMC; ElegantFin and Ultrachromic as server
+custom CSS; a user custom CSS restyling buttons; and three hostile snippets (the bar forced white, `button{color:red
+!important}`, `*{transition:all 1s}`), at desktop and phone width, off then on. Every load: no console error, nothing
+on the root, with the header's computed background and text equal to the theme's surface and ink and the stripe in the
+accent while on, and no class, variable or stripe while off. The admin's and the user's custom CSS can still restyle
+the card (`.jellywave-header.jellywave-colors-full`, `.jellywave-colors-accent`, `body.jellywave-station-colors
+.nowPlayingBar::after`); `button{color:red!important}` turns the palette icon red, which is the admin's own rule.
+
+Harness (`stationPage.test.js`, "C2" and "C2r"): the fakes add `style.setProperty`/`removeProperty`/`getPropertyValue`,
+`CSS.supports` (with refused values, or none), a 2D canvas that resolves hex colours, the two DisplayPreferences calls
+and a `Theme` in the feed model.
+
+**What reaches the page.** SUB/WAVE checks a theme colour only for `;{}<>` (`controller/src/theme-tokens.ts`), so
+`url(...)` and `var(...)` pass there. `StationColors.IsColor` passes a value only when every part is colour syntax: a hex
+colour of 3, 4, 6 or 8 digits, a number (optionally in `deg`, `grad`, `rad`, `turn` or `%`), a comma, a slash,
+parentheses, a space or a tab, or a word from a fixed list (the colour functions `rgb rgba hsl hsla hwb lab lch oklab
+oklch color color-mix`, the colour spaces and hue keywords, `none`, `transparent`, `currentcolor`, the CSS named
+colours), with at least one hex colour, number or word; at most 100 characters. So no value can name a URL, a variable, an attribute or anything else the browser
+would fetch or read. Whether the browser understands the value is the page's own check (`CSS.supports`, card C2). Only
+six tokens are kept, under short names: `accent`, `bg`, `surface`, `ink`, `muted`, `line`; a theme without a passing
+accent is dropped. The id must follow SUB/WAVE's rule (`^[a-z0-9][a-z0-9-]{0,31}$`) and the mode is `light`, `dark`
+or nothing. Every real value in the demo station's and SUB/WAVE's built-in themes passes (read 2027-01-01: hex,
+`rgba()`, `oklch()`, `color-mix(in oklab, …)`).
+
+Tests: `StationColorsTests` (real values pass; `url`, `var`, `env`, `attr`, gradients, quotes, backslashes,
+`!important`, `calc`, lengths and the rest refused), `ThemeCacheTests`, `StationColorsPollTests` (the real poll with the
+setting off and on, a show change, turning it off, state and themes failures, a URL change, the Feed route),
+`ConfigMigrationTests` (an older file) and the configuration page harness. The RA's review round added the off-while-
+the-state-fails cases, the stale pin, a refused listed theme, the absent mark's reset, and leak mutants on `StationTheme`
+and `FeedTheme` that the IL rule now catches.
+
 ## Station route authorization (card 13)
 
 Jellyfin's default policy (`DefaultAuthorizationHandler`, 12.3) lets any API key through unrestricted and
@@ -1513,7 +1614,7 @@ new song instead. The request status poll's 3 s timer goes through the same path
 
 ## Outbound requests (card 14)
 
-Every request the plugin itself makes to a station or for one (feed, state, schedule, likes, requests,
+Every request the plugin itself makes to a station or for one (feed, state, schedule, themes, likes, requests,
 lyrics, covers, avatars, plain-stream logos, plain-stream title samples, the add-station probe) goes through
 `StationClient` (the user-driven ones first through `StationCalls`, card R2a: budgets, limiter, caches), and every
 `StationClient` call goes through one
@@ -1759,7 +1860,8 @@ whether a station is being reached.
   the limits where it reads them: see "Station per route"); and the format (`Codec`, `Container`, `BitrateKbps`,
   `SampleRate`, `Channels`, filled by the station dialog's "Check" button through the admin-only `POST
   /Jellywave/Probe`, see "Add-station probe").
-- Global: the now-playing toggle and interval, the cover-art toggle, and `LastChangedUtc`, stamped by the
+- Global: the now-playing toggle and interval, the cover-art toggle, the station colours switch (`StationColorsEnabled`,
+  card C1, off by default; an older file simply lacks it, so no migration step), and `LastChangedUtc`, stamped by the
   server on every page save (card R1; the page's value is ignored).
 - `SchemaVersion` (0 for a 0.4.x file) and the 0.4.x flat fields (`StationBaseUrl`, `StreamPath`,
   `StationName`, `StationTagline`, `StreamBitrateKbps`, `StreamSampleRate`, `StreamChannels`). Only the migration
