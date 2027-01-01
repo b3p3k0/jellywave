@@ -3627,8 +3627,8 @@ written for HI review; approval gates implementation. Follows "Outside contribut
   DESIGN. Nits taken: the real-route test no longer fails on a network-less build machine; DESIGN says the IPv4 route
   file is the main table only. Not taken: the old `Allowed` overload (kept for the "as before" test); `010.0.0.1` read
   as decimal (page and server agree). Result (0ace412, b39d546): 1554 .NET tests, config page harness 753.
-- **Open for HI (RA S1).** Allowing a network that the server itself is on also allows the server's own address, so a
+- **HI decision on RA S1 (2027-01-01): allow and document.** Allowing a network that the server itself is on also allows the server's own address, so a
   stream could make the server fetch an image from a service on the server itself (a GET, no redirect, the answer must
-  sniff as an image). Keep as is and document it, or keep the server's own addresses refused even when allowed (which
-  stops covers from an Icecast on the same machine as Jellyfin).
-- **Open.** HI decision S1; test host deploy and config page check (HI); push, PR and merge (HI).
+  sniff as an image). HI kept it (an Icecast on the same machine as Jellyfin keeps its covers); the page, README,
+  DESIGN and THREAT-MODEL say it and advise single addresses.
+- **Open.** Test host deploy and config page check (HI); push, PR and merge (HI).
