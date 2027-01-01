@@ -4,7 +4,7 @@ Jellywave brings [SUB/WAVE](https://github.com/perminder-klair/subwave) radio st
 plays ordinary internet radio streams too. It adds a **Live Radio** tile to My Media: open it, pick a station,
 press play.
 
-![The station page with the SUB/WAVE demo playing: the current track, DJ, request box, recently played tracks, today's schedule and lyrics](docs/images/station-page.png)
+![Jellyfin's web client with the SUB/WAVE demo playing: the station page with the current track, DJ, request box, recently played tracks, today's schedule and lyrics, the stations below, and the playing bar with Stop](docs/images/station-page.png)
 
 - **SUB/WAVE stations** show the current track, its cover, the DJ and the show. The optional station page adds
   likes, lyrics, today's schedule and song requests.
