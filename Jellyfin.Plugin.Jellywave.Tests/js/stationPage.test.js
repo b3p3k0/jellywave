@@ -296,20 +296,34 @@ async function open(options) {
   // A stop fires playbackstop first and clears afterwards (the media helper triggers "stopped" before it clears
   // _currentSrc; playbackManager fires playbackstop before it drops the stream info and player), so a listener that
   // looked at once would still see the item playing.
+  // Card A2: several players, as jellyfin-web registers them (getPlayers). pm.player is the HTML audio player the
+  // stations play in; env.videoPlayer stands for jellyfin-web's own video player (it holds an item while it starts and
+  // reports playbackstart), env.exoPlayer for the Android app's native player (it never reports anything to the page).
+  // forcedPlayer, when not undefined, is what getCurrentPlayer answers: the stale state after a handoff to the native
+  // player keeps the audio player current with no item.
   const pm = {
-    current: opts.playing || null, isPlayingNow: true, pausedNow: false, plays: [], stops: 0, stoppedPlayers: [], player: { name: 'html' },
-    getCurrentPlayer() { return this.current ? this.player : null; },
-    isPlaying() { return this.isPlayingNow; },
+    current: opts.playing || null, isPlayingNow: true, pausedNow: false, plays: [], stops: 0, stoppedPlayers: [], player: { name: 'html', isLocalPlayer: true },
+    forcedPlayer: undefined, extraPlayers: [], syncPlayEnabled: !!opts.syncPlay,
+    getCurrentPlayer() { if (this.forcedPlayer !== undefined) { return this.forcedPlayer; } return this.current ? this.player : null; },
+    getPlayers() { return [this.player].concat(this.extraPlayers); },
+    isPlaying(p) { if (p && p !== this.player) { return !!p.playing; } return this.isPlayingNow; },
     paused() { return this.pausedNow; },
-    currentItem() { return this.current ? { Id: this.current } : null; },
-    play(o) { this.plays.push(o); return Promise.resolve(); },
+    currentItem(p) { if (p && p !== this.player) { return p.item ? { Id: p.item } : null; } return this.current ? { Id: this.current } : null; },
+    play(o) { this.plays.push(o); this.currentAtPlay = this.getCurrentPlayer(); return Promise.resolve(); },   // A2: what was current
     stop(player) { this.stops++; this.stoppedPlayers.push(player); (env.events.playbackstop || []).forEach(f => f()); this.isPlayingNow = false; this.pausedNow = false; }
   };
   // Events by target: env.events holds the playbackManager's (by name), env.targetHandlers everything else (players).
   // jellyfin-web 12.3's playbackManager fires playbackstart, playbackstop and playerchange itself, but a player's pause
   // only on the player (it turns it into a progress report), so a pause is fired on the player (env.pause).
   env.targetHandlers = [];
+  env.triggers = [];
   const events = {
+    // jellyfin-web's Events.trigger (utils/events.ts:41-48) calls each callback as (event, ...args) on the target.
+    trigger(target, name, args) {
+      env.triggers.push({ target, name });
+      const list = target === pm ? (env.events[name] || []) : env.targetHandlers.filter(h => h.target === target && h.name === name).map(h => h.fn);
+      list.slice().forEach(f => f.apply(target, [{ type: name }].concat(args || [])));
+    },
     on(target, name, fn) {
       if (target === pm) { (env.events[name] = env.events[name] || []).push(fn); } else { env.targetHandlers.push({ target, name, fn }); }
     },
@@ -323,11 +337,17 @@ async function open(options) {
     ApiClient: client,
     MediaMetadata: class { constructor(o) { Object.assign(this, o); } }
   };
+  // Card A2: the Android app's NativePlayer bridge (bridge/NativePlayer.kt, @JavascriptInterface isEnabled: the app's
+  // own video player is on). opts.nativePlayer: true, false, or 'throws'; left out, the page has no bridge (web client).
+  if (opts.nativePlayer !== undefined) {
+    window.NativePlayer = { isEnabled() { if (opts.nativePlayer === 'throws') { throw new Error('bridge gone'); } return opts.nativePlayer; } };
+  }
   Object.defineProperty(window, 'localStorage', { get() { env.storageUses++; return { getItem: () => null, setItem: () => {} }; } });
   const navigator = { mediaSession: { metadata: null } };
   const URLs = { createObjectURL: () => 'blob:' + (++env.blobs), revokeObjectURL: u => env.revoked.push(u) };
   class MutationObserver { constructor(cb) { env.observers.push(cb); } observe() {} }
-  const consoleProxy = { warn: (...a) => env.warnings.push(a.map(String).join(' ')), log: () => {}, error: (...a) => env.warnings.push(a.map(String).join(' ')) };
+  env.infos = [];
+  const consoleProxy = { warn: (...a) => env.warnings.push(a.map(String).join(' ')), log: () => {}, info: (...a) => env.infos.push(a.map(String).join(' ')), error: (...a) => env.warnings.push(a.map(String).join(' ')) };
   Object.assign(env, { client, pm, window, navigator, events });
 
   new Function('window', 'document', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'navigator', 'MutationObserver', 'URL', 'console', source)(   // eslint-disable-line no-new-func
@@ -402,6 +422,35 @@ async function open(options) {
   env.play = async itemId => { pm.current = itemId; pm.isPlayingNow = true; pm.pausedNow = false; (env.events.playbackstart || []).forEach(f => f()); await settle(); };
   env.pause = async () => { pm.pausedNow = true; env.fireOn(pm.player, 'pause'); await settle(); };
   env.stop = async () => { (env.events.playbackstop || []).forEach(f => f()); pm.isPlayingNow = false; pm.pausedNow = false; await settle(); };
+  // Card A2. jellyfin-web 12.4's onPlaybackChanging (playbackmanager.js :3614-3650) when something else starts: it stops
+  // the current player, clears its item, binds 'stopped' again and fires playbackstop with the next item's media type;
+  // it does not clear the current player. info.player is the old player.
+  env.videoPlayer = { name: 'Html Video Player', isLocalPlayer: true, item: null, playing: false };
+  env.exoPlayer = { name: 'ExoPlayer', id: 'exoplayer', isLocalPlayer: true, item: null, playing: false };
+  pm.extraPlayers.push(env.videoPlayer);
+  if (!opts.noExoPlayer) { pm.extraPlayers.push(env.exoPlayer); }
+  // nextItem is a server item (an Id) unless nextItem overrides it: a remote trailer has a Url and no Id, theme media
+  // carries playOptions.fullscreen false (playWithIntros sets firstItem.playOptions).
+  env.handoff = async (nextMediaType, nextItem) => {
+    const old = pm.getCurrentPlayer();
+    pm.forcedPlayer = old;   // stays current
+    pm.current = null; pm.isPlayingNow = false; pm.pausedNow = false;
+    const item = nextItem || { Id: 'next-item', MediaType: nextMediaType };
+    (env.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: old, nextItem: item, nextMediaType }));
+    await settle();
+  };
+  // Stand-in for jellyfin-web's onPlaybackStopped on that player's 'stopped' (playbackmanager.js :3534-3612): a string
+  // second argument is an error code and shows 'PlaybackError' + code (env.errorDialogs); it fires the player's own
+  // playbackstop, then the manager's with no next item, then removeCurrentPlayer clears the current player.
+  env.cleanups = 0;
+  env.errorDialogs = [];
+  events.on(pm.player, 'stopped', function (e, displayErrorCode) {
+    env.cleanups++;
+    env.fireOn(pm.player, 'playbackstop');
+    (env.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: pm.player, nextItem: null, nextMediaType: null }));
+    pm.forcedPlayer = undefined;
+    if (displayErrorCode && typeof displayErrorCode === 'string') { env.errorDialogs.push('PlaybackError' + displayErrorCode); }
+  });
   env.emit = async name => { (env.events[name] || []).forEach(f => f()); await settle(); };
   env.viewshow = async target => { document.dispatch('viewshow', { target: target || view }); await settle(); };
   env.card = id => document.querySelector('.card[data-id="' + id + '"] .cardImageContainer');
@@ -783,7 +832,7 @@ scenario('L11 P a new player (a cast target) is listened to instead of the old o
   const cast = { name: 'cast' };
   p.pm.player = cast;
   await p.emit('playerchange');
-  check(p.targetHandlers.filter(h => h.name === 'pause').length === 1 && p.targetHandlers[0].target === cast, 'L11 P playerchange moves the listener to the new player');
+  check(p.targetHandlers.filter(h => h.name === 'pause').length === 1 && p.targetHandlers.filter(h => h.name === 'pause')[0].target === cast, 'L11 P playerchange moves the listener to the new player');
   p.pm.pausedNow = true;
   p.fireOn(local, 'pause');
   await p.advance(1000);
@@ -2832,6 +2881,345 @@ scenario('A1 mobile: hyphens and case in ids do not matter (Guid "D" in the list
   await p.serve();
   await p.tap(p.card('item-live'));
   check(playsOf(p).join() === playCall('item-live'), 'A1 the grid and the card match the list after normalising');
+});
+
+// ---------------------------------------------------------------- card A2: play again after a native video
+// HI 2026-12-31: in the Android app a video plays in the app's own player (ExoPlayerPlugin.js), which never reports
+// playbackstart or stopped to the page. jellyfin-web's onPlaybackChanging stopped the audio player and cleared its item but
+// left it current, so the next play of anything threw on currentItem(...).ServerId and died silently. The page now runs
+// jellyfin-web's own clean-up (the stale player's 'stopped') before a tap or on a view change. Any media, on purpose.
+async function staleAfterVideo(p) {
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');   // the episode went to the native player, which reports nothing
+  await p.advance(10000);   // HANDOFF_SETTLE_MS: a native video normally lasts longer
+}
+
+scenario('A2 after a native video, a tap anywhere runs jellyfin-web\'s clean-up first, then the tile plays', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  check(p.pm.getCurrentPlayer() === p.pm.player && p.pm.currentItem(p.pm.player) === null, 'A2 (the audio player is still current, with no item)');
+  let currentAtJellyfin = 'unset';
+  p.grid.addEventListener('click', () => { currentAtJellyfin = p.pm.getCurrentPlayer(); });
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));   // ⋮, so jellyfin-web's own handler takes this tap
+  check(p.cleanups === 1 && p.triggers.filter(t => t.name === 'stopped' && t.target === p.pm.player).length === 1, 'A2 stopped is triggered once on the stale player');
+  check(currentAtJellyfin === null, 'A2 before jellyfin-web\'s own handler sees the tap, the current player is cleared');
+  check(p.warnings.length === 0, 'A2 no warning');
+  check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1, 'A2 one info line in the console says what happened');
+  check(p.errorDialogs.length === 0, 'A2 jellyfin-web shows no playback error for the clean-up');
+  await p.tap(p.card('item-two'));
+  check(playsOf(p).join() === playCall('item-two') && p.cleanups === 1, 'A2 the next tap plays the station; no second clean-up');
+});
+
+scenario('A2 a tile tap in the stale state: the clean-up runs before the tile rule starts the play', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  await p.tap(p.card('item-two'));
+  check(playsOf(p).join() === playCall('item-two') && p.pm.currentAtPlay === null, 'A2 when the tile rule calls play, nothing stale is current');
+});
+
+scenario('A2 a jellyfin-web that no longer cleans up on stopped: one try, one warning, no repeats', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  p.targetHandlers = p.targetHandlers.filter(h => h.name !== 'stopped');   // nobody listens for 'stopped' any more
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.viewshow();
+  check(p.triggers.filter(t => t.name === 'stopped').length === 1, 'A2 tried once for this handoff');
+  check(p.warnings.filter(w => w.includes('did not clear')).length === 1 && !p.infos.some(i => i.includes('cleared')), 'A2 one warning, and no claim that it cleared');
+});
+
+scenario('A2 a view change after the video also cleans up, once', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  await p.viewshow();
+  check(p.cleanups === 1 && p.pm.getCurrentPlayer() === null, 'A2 viewshow runs the clean-up');
+  await p.viewshow();
+  await p.tap(p.card('item-live'));
+  check(p.cleanups === 1, 'A2 nothing more on the next view or tap');
+});
+
+scenario('A2 desktop too: the clean-up does not depend on the layout', async () => {
+  const p = await open();
+  await staleAfterVideo(p);
+  await p.tap(p.card('item-two'));
+  check(p.cleanups === 1 && p.jf.length === 1, 'A2 desktop: cleaned up, then the click is jellyfin-web\'s as usual');
+});
+
+scenario('A2 jellyfin-web\'s own video player becomes current, and its stop replaces the handoff: nothing to clean up', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  p.pm.forcedPlayer = p.videoPlayer; p.videoPlayer.item = 'episode'; p.videoPlayer.playing = true;
+  await p.emit('playbackstart');
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.viewshow();
+  check(p.cleanups === 0, 'A2 while the web video plays, its player is current: no clean-up');
+  // The video ends: onPlaybackStopped fires playbackstop (no next item) and clears the current player.
+  p.videoPlayer.item = null; p.videoPlayer.playing = false;
+  (p.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: p.videoPlayer, nextItem: null, nextMediaType: null }));
+  p.pm.forcedPlayer = p.pm.player;   // even if the old audio player were current again with no item
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0 && p.triggers.length === 0, 'A2 the video\'s playbackstop replaced the handoff: no stopped, ever');
+});
+
+// Card A2 review (RA Required 1): the handoff is recorded when the old player stops, but the new player gets its item
+// only after the PlaybackInfo round trip (or, for a URL item, when play() resolves). A tap in that window must not
+// clean up: in a mixed queue it would reset the queue the video is starting from.
+scenario('A2 a tap while the new player is still starting (no item yet) leaves everything alone', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');   // old player current, not playing, no item anywhere yet
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.advance(9000);
+  await p.viewshow();
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0 && p.triggers.length === 0, 'A2 within 10 s of the handoff: no clean-up on a tap or a view change');
+  await p.advance(1000);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 from 10 s on, the same stale state is cleaned up (the handoff was kept)');
+});
+
+scenario('A2 never during a start in flight, or for a player that is not stale', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  p.videoPlayer.item = 'episode';   // jellyfin-web's video player holds its item before play() resolves
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0, 'A2 another player holds an item: no clean-up');
+  p.videoPlayer.item = null;
+  p.pm.current = 'item-two';   // the stale player got an item again
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0, 'A2 the current player holds an item: no clean-up');
+  p.pm.current = null;
+  p.pm.isPlayingNow = true;
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0, 'A2 the current player is playing: no clean-up');
+  p.pm.isPlayingNow = false;
+  p.pm.forcedPlayer = p.exoPlayer;
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0, 'A2 another player than the handed-off one is current: no clean-up');
+  p.pm.forcedPlayer = p.pm.player;
+  p.pm.player.isLocalPlayer = false;
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 0, 'A2 a remote player: no clean-up');
+  p.pm.player.isLocalPlayer = true;
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 once every guard holds again, it cleans up');
+});
+
+scenario('A2 only a handoff to video counts', async () => {
+  for (const next of ['Audio', null, undefined]) {
+    const p = await open(mobile());
+    await p.serve();
+    await playStation(p, 'item-live');
+    await p.handoff(next);
+    await p.advance(10000);   // past HANDOFF_SETTLE_MS, so only the media type can hold it back
+    await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+    await p.viewshow();
+    check(p.cleanups === 0, 'A2 nextMediaType ' + String(next) + ': no clean-up');
+  }
+  const q = await open(mobile());
+  await staleAfterVideo(q);
+  await q.stop();   // a playbackstop with no info (an older jellyfin-web, or another path) ends the handoff
+  q.pm.forcedPlayer = q.pm.player;
+  await q.tap(q.cardPart('item-two', '.cardOverlayButton'));
+  check(q.cleanups === 0, 'A2 a later playbackstop without a video next ends the handoff');
+});
+
+scenario('A2 a failing clean-up is logged and the tap still reaches jellyfin-web', async () => {
+  const p = await open(mobile());
+  await staleAfterVideo(p);
+  p.events.trigger = () => { throw new Error('boom'); };
+  const ev = await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.warnings.some(w => w.includes('[Jellywave]') && w.includes('boom')), 'A2 the failure is a warning');
+  check(p.jf.length === 1 && p.jf[0].action === 'menu' && ev.defaultPrevented, 'A2 jellyfin-web still handles the tap');
+});
+
+// Card A2, tablet test (HI 2026-12-31): jellyfin-web's playing bar hides on the player's own playbackstop, a new player's
+// start or a player change (nowPlayingBar.js:612-622, :649, :683-698), and a handoff to the native player fires none of
+// them, so the old audio bar stayed, with a live pause button, until the first tap or view change ran the clean-up. The clean-up now also runs by itself
+// HANDOFF_SWEEP_MS after the handoff (the native video covers the page meanwhile), with every guard as before.
+scenario('A2 30 s after the handoff the clean-up runs by itself, without a tap', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  await p.advance(29000);
+  check(p.cleanups === 0, 'A2 nothing by itself before 30 s');
+  await p.advance(1000);
+  check(p.cleanups === 1 && p.pm.getCurrentPlayer() === null, 'A2 at 30 s the stale player is cleaned up (its own playbackstop hides jellyfin-web\'s bar)');
+  check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1 && p.warnings.length === 0, 'A2 one info line, no warning');
+  await p.advance(60000);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 nothing more afterwards');
+});
+
+scenario('A2 the timed clean-up keeps every guard, and a later stop cancels it', async () => {
+  const p = await open(mobile());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  p.videoPlayer.item = 'episode';   // a start that takes longer than 30 s to get its item
+  await p.advance(30000);
+  check(p.cleanups === 0, 'A2 a player holding an item at 30 s: no clean-up');
+  p.videoPlayer.item = null;
+  await p.advance(60000);
+  check(p.cleanups === 0, 'A2 the timed run is one shot: no retry once the guard clears (HI: once per video)');
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 (the handoff was kept: the next tap cleans up)');
+
+  const q = await open(mobile());
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video');
+  await q.advance(5000);
+  (q.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: q.pm.player, nextItem: null, nextMediaType: null }));
+  await q.advance(60000);
+  check(q.cleanups === 0 && q.triggers.length === 0, 'A2 a playbackstop without a video next, before 30 s: the timed clean-up never fires');
+
+  const r = await open(mobile());
+  await r.serve();
+  await playStation(r, 'item-live');
+  await r.handoff('Video');
+  await r.advance(20000);
+  await r.handoff('Video');   // a second handoff restarts the wait
+  await r.advance(20000);
+  check(r.cleanups === 0, 'A2 a new handoff restarts the 30 s');
+  await r.advance(10000);
+  check(r.cleanups === 1, 'A2 and the clean-up runs 30 s after the newest one');
+});
+
+// Card A2, RA re-check of the timed clean-up: in the web client the handoff goes to jellyfin-web's own video player,
+// which becomes current (onPlaybackStarted), and its own stop replaces the handoff, so the timer finds nothing to do.
+scenario('A2 web client: the timer never cleans up after jellyfin-web\'s own video player', async () => {
+  const p = await open();
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  p.pm.forcedPlayer = p.videoPlayer; p.videoPlayer.item = 'episode'; p.videoPlayer.playing = true;
+  await p.emit('playbackstart');
+  await p.advance(60000);
+  check(p.cleanups === 0 && p.triggers.length === 0, 'A2 web video playing past 30 s: its player is current, no clean-up');
+
+  const q = await open();
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video');
+  q.pm.forcedPlayer = q.videoPlayer; q.videoPlayer.item = 'episode'; q.videoPlayer.playing = true;
+  await q.emit('playbackstart');
+  await q.advance(5000);
+  q.videoPlayer.item = null; q.videoPlayer.playing = false;
+  (q.events.playbackstop || []).forEach(f => f({ type: 'playbackstop' }, { player: q.videoPlayer, nextItem: null, nextMediaType: null }));
+  q.pm.forcedPlayer = q.pm.player;   // even if the old audio player were current again with no item
+  await q.advance(60000);
+  check(q.cleanups === 0 && q.triggers.length === 0, 'A2 web video stopped at 5 s: its playbackstop cancelled the timer');
+});
+
+// Card A2, HI 2026-12-31 (after the tablet and phone pass of the 30 s run): a quick look at a video and back still left
+// the bar for up to 30 s. In the Android app with its own video player on and SyncPlay off, jellyfin-web hands every
+// full-screen video to that player (ExoPlayerPlugin.canPlayItem), which gets its own item list, so the start the 10 s
+// guard protects (jellyfin-web's own video player) is not happening. There: a 3 s guard and the timed run at 5 s.
+const appPlayer = o => mobile(Object.assign({ nativePlayer: true }, o || {}));
+
+scenario('A2 app player on: the clean-up runs by itself 5 s after the handoff, once', async () => {
+  const p = await open(appPlayer());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  await p.advance(4900);
+  check(p.cleanups === 0, 'A2 app player: nothing by itself before 5 s');
+  await p.advance(100);
+  check(p.cleanups === 1 && p.pm.getCurrentPlayer() === null, 'A2 app player: at 5 s the stale player is cleaned up');
+  check(p.infos.filter(i => i.startsWith('[Jellywave] cleared')).length === 1 && p.warnings.length === 0, 'A2 app player: one info line, no warning');
+  await p.advance(60000);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 app player: once per video');
+});
+
+scenario('A2 app player on: a tap or a view change from 3 s on cleans up; sooner, nothing', async () => {
+  const p = await open(appPlayer());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  await p.advance(2900);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  await p.viewshow();
+  check(p.cleanups === 0 && p.triggers.length === 0, 'A2 app player: within 3 s, no clean-up on a tap or a view change');
+  await p.advance(100);
+  await p.tap(p.cardPart('item-two', '.cardOverlayButton'));
+  check(p.cleanups === 1, 'A2 app player: from 3 s on, a tap cleans up');
+
+  const q = await open(appPlayer());
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video');
+  q.videoPlayer.item = 'episode';   // every other guard still holds at 5 s
+  await q.advance(5000);
+  check(q.cleanups === 0, 'A2 app player: a player holding an item at 5 s: no clean-up');
+});
+
+scenario('A2 the short timing needs the app player on, SyncPlay off and the app player registered', async () => {
+  const cases = [
+    ['app player off', { nativePlayer: false }],
+    ['no NativePlayer bridge (web client)', {}],
+    ['isEnabled throws', { nativePlayer: 'throws' }],
+    ['SyncPlay on', { nativePlayer: true, syncPlay: true }],
+    ['no app player registered', { nativePlayer: true, noExoPlayer: true }]
+  ];
+  for (const [name, o] of cases) {
+    const p = await open(mobile(o));
+    await p.serve();
+    await playStation(p, 'item-live');
+    await p.handoff('Video');
+    await p.advance(9900);
+    await p.viewshow();
+    check(p.cleanups === 0, 'A2 ' + name + ': the 10 s guard as before');
+    await p.advance(20000);
+    check(p.cleanups === 0, 'A2 ' + name + ': nothing by itself before 30 s');
+    await p.advance(100);
+    check(p.cleanups === 1 && p.warnings.length === 0, 'A2 ' + name + ': the timed run at 30 s as before');
+  }
+});
+
+// Card A2, RA check of the app-player timing: jellyfin-web offers a video to the app's player only as a server item
+// (getPlayer calls canPlayItem only when item.Id is set; a Url item goes to a player with canPlayUrl, e.g. a remote
+// trailer to the YouTube player) and only full screen (theme media plays with fullscreen false, in jellyfin-web's own
+// video player). Either way a web-player start may be in flight, so the long timing stays.
+scenario('A2 app player on: a remote trailer or a theme video keeps the 10 s and 30 s timing', async () => {
+  const cases = [
+    ['a remote trailer (Url, no Id)', { Url: 'https://example.invalid/trailer', MediaType: 'Video' }],
+    ['a theme video (fullscreen false)', { Id: 'theme-video', MediaType: 'Video', playOptions: { fullscreen: false } }]
+  ];
+  for (const [name, item] of cases) {
+    const p = await open(appPlayer());
+    await p.serve();
+    await playStation(p, 'item-live');
+    await p.handoff('Video', item);
+    await p.advance(9900);
+    await p.viewshow();
+    check(p.cleanups === 0, 'A2 ' + name + ': no clean-up within 10 s');
+    await p.advance(20000);
+    check(p.cleanups === 0, 'A2 ' + name + ': nothing by itself before 30 s');
+    await p.advance(100);
+    check(p.cleanups === 1, 'A2 ' + name + ': the timed run at 30 s');
+  }
+
+  const q = await open(appPlayer());
+  await q.serve();
+  await playStation(q, 'item-live');
+  await q.handoff('Video', { Id: 'episode', MediaType: 'Video', playOptions: { fullscreen: true } });
+  await q.advance(5000);
+  check(q.cleanups === 1, 'A2 a full-screen server video: the short timing');
+});
+
+scenario('A2 the timing is decided once, at the handoff', async () => {
+  const p = await open(appPlayer());
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.handoff('Video');
+  p.window.NativePlayer.isEnabled = () => false;   // the setting changes while the video plays
+  await p.advance(5000);
+  check(p.cleanups === 1, 'A2 a later answer from the bridge does not change this handoff\'s timing');
 });
 
 (async () => {

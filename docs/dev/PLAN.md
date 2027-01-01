@@ -3464,3 +3464,79 @@ Branch `android-tap-to-play` off main 04eeb79. Plan reviewed by HI in session be
   station switches; the name plays; ⋮ and Back as before; long press selects without playing; landscape; Stop.
 - **HI decision.** The List view keeps the details page (no follow-up card).
 - **Accepted 2026-12-31 (MI, after the separate RA's accept and HI's device pass).** Open: push, PR and merge (HI).
+
+## Card A2: play again after a video in the Android app's own player (2026-12-31)
+
+Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Branch `android-video-handoff` off main
+2be1d3c. Plan reviewed by HI in session.
+
+- **Report (HI).** Tablet, Jellyfin Android 2.7.3: station → home (still playing) → TV episode → back → Live Radio → tap
+  a station: a spinner, then nothing. The web client is fine.
+- **Evidence.** Test host log: no request at all after the episode stopped. Tablet logcat over USB (the `WebView` tag
+  carries the page console): no error either.
+- **Cause (fact, source plus emulator).** Details in DESIGN, station page item 5. On the emulated tablet, while the
+  native player showed the episode, the page's current player was already the HTML audio player with no item; after
+  the episode, a station tap and Jellyfin's own Play on a plain library track both sent nothing to the server, and a
+  wrapped `currentItem` showed the null coming from `getPlayerState` and the `.ServerId` line in `onPlaybackChanging`.
+  Replaying the stale player's one `stopped` callback by hand cleared it and the next Play worked.
+- **HI decisions.** The repair covers media of every kind once the listener is back in the web UI. MI drafts an
+  upstream issue for jellyfin-android for HI to review and post.
+- **DA notes.** The plan's "any playbackstart clears the handoff" and the separate "current player has no item" check
+  were dropped: neither could be told apart by a mutant (every later `playbackstop` replaces the handoff; the loop over
+  `getPlayers()` includes the current player). The mutant pass also added a result check: the clean-up logs success only
+  when the current player actually cleared, else one warning, and is tried once per handoff.
+- **Verification so far.** Harness 641 passed; 14 A2 mutants and the A1 set, all killed; .NET build 0 warnings, 1492
+  tests passed. Emulator with the fix: station → episode → back → Live Radio → tap: plays, card shows; station →
+  episode → back → Play on the same page (a second video by tap): plays; Tone → episode → back → Tone: plays; console:
+  one clean-up line per handoff, no exceptions. Desktop (snap Chromium headless): Tone → episode in jellyfin-web's own
+  player → back → Tone plays, no clean-up line.
+- **Upstream.** Already reported as jellyfin/jellyfin-web#8900 (open, bug, 2026-11-27, same cause; a second user
+  confirmed videos fail too). No new issue (a duplicate); README and DESIGN link it. MI drafted an optional comment for HI.
+- **RA review (separate agent): revise**, one Required, no Blocker. Required: "never during a start" was false, because
+  the new player gets its item only after PlaybackInfo, so a tap in that window passed every guard (in a mixed queue it
+  would reset the queue). A visibility signal was tried on the emulator first (the page stays visible under the native
+  player, so none); fix: the handoff must be `HANDOFF_SETTLE_MS` (10 s) old. Suggested, all taken: a faithful
+  `onPlaybackStopped` stand-in (the RA's error-string mutant now fails), an honest web-video scenario, the limits in
+  DESIGN. Nits: line numbers. Result: harness 645 passed; 17 A2 mutants and the A1 set, all killed.
+- **RA re-check of the review round: revise**, one Required (the media-type scenario tapped inside the 10 s window, so
+  it tested nothing; fixed with an advance, the RA's mutant now fails), a DESIGN clause for starts slower than 10 s, and
+  wording nits. Taken in 59bd299.
+- **HI tablet test of build `b9be924a…` (2026-12-31).** Station → episode → back → Live Radio → station: plays with the
+  correct station data (fixed). New observation: back from the video, the playing bar showed with a pause button and
+  nothing playing. Cause (fact, jellyfin-web source and the emulator): the bar hides only on the player's own
+  `playbackstop` or a new player's start; the stale bar was already there during the video, before the clean-up could
+  run, and the clean-up's `playbackstop` hid it at the first view change. Fix: the same guarded clean-up also runs by
+  itself 30 s after the handoff. Emulator: back from a 38 s native video with no view change, no bar, current player
+  clear, the station plays afterwards; a clean-up during native playback left the video playing.
+- **RA check of the timed clean-up (after an unplanned reboot, a fresh RA): accept.** Server, media session and
+  native notification untouched by a run during native playback; the web client's timer finds jellyfin-web's video
+  player current or the handoff replaced. Suggested, all taken: web-client timer scenarios; pin the one shot (HI: once
+  per video; the RA's `setInterval` mutant survived and now fails); DESIGN on slow starts, short clips and (HI) a
+  "Play On" after the timed run. Nits taken: the bar's other hide paths, "a normal start's" round trip, the
+  sweep-above-settle constraint, line ranges.
+- **HI device check of build `ac77604…` (2026-12-31), tablet and phone:** back from a video watched 40 s or more, no
+  playing bar (passed). A first run with 6 s and 19 s videos still showed the bar: as designed (the timer runs 30 s
+  from the handoff). README known-limitations entry rewritten for users (5dfbee7).
+- **HI decision: shorter timing in the Android app's own player.** Research (fact): the page gets no event when the
+  app's player opens or closes (emulator: no focus, blur, resize or visibility change; the app calls nothing on the
+  page), and the handoff's `playbackstop` does not name the next player. But the app's `NativePlayer.isEnabled()`,
+  `syncPlayEnabled` and the registered `exoplayer` tell, at the handoff, that the app's player takes a full-screen video,
+  which gets its own item list, so the 10 s guard's web-player start is not happening. Options put to HI: A, a 12 s
+  timer everywhere; B, 3 s guard and 5 s timer only in the app's own player, 10 s / 30 s elsewhere. HI chose B.
+  Tests first (294e917, 3 failing), then the fix (f944704): 679 passed; 10 mutants of the change, all killed. Emulator:
+  bar gone about 5 s after Play with the native video still playing; back after about 2 s, the bar went at about 5 s
+  without a tap; the station plays afterwards.
+- **RA check of the app-player timing: revise (docs only).** The code stood; the native start window is harmless as
+  claimed (no report, own item list, own spinner hide). Required: DESIGN and ui.js said "every full-screen video", but
+  `getPlayer` offers only server items to `canPlayItem`, so a remote trailer (Url, no Id) goes to the YouTube player with
+  the short timing; DESIGN said theme media never starts while something plays, but it follows a theme song; the README
+  row for the web player and SyncPlay described a case that never happens. Suggested code fix taken: the short timing
+  also needs a server item next that is not `fullscreen: false` (tests 279d603, 4 failing; fix b6d68ff; 687 passed;
+  5 mutants killed). README now states 5 s and 3 s, and that only the app's own player is affected. Also pinned: the
+  timing is decided once. Not taken: the two equivalent mutants (`!isEnabled()` for `!== true`, no `typeof` check), moot
+  for the Java bridge, which returns a boolean, and covered by the catch.
+- **HI device check of build `050d9242…` (2026-12-31), tablet and phone: all 5 steps pass.** Back as soon as the
+  video appeared, no tap: the bar went about 5 s after Play; the station plays afterwards; a 1-minute video plays
+  normally, no bar on return.
+- **Accepted 2026-12-31 (MI, after the separate RA's checks and HI's device pass).** Open: PR and merge (HI); the
+  optional #8900 comment (HI).

@@ -857,7 +857,7 @@ tag; never a station URL), `POST /Jellywave/Request {Text, Name, StationId}` and
 listener requests, `GET /Jellywave/Title?stationId=` (card L6: a plain stream's sampled title, see "Plain stream
 titles") and `GET /Jellywave/WebUi` (admin) for the status line on the configuration page.
 
-The script (`Web/ui.js`) does four things:
+The script (`Web/ui.js`) does five things:
 
 1. **The page.** The default (modern) layout has no user drawer, so the station page is the tile's own library page,
    one click from the tile or the top bar. Both layouts render a channel through the legacy list controller, whose
@@ -1041,6 +1041,75 @@ The script (`Web/ui.js`) does four things:
    Desktop and TV keep the details page (HI: mobile only; desktop has the hover Play). Out of scope: a station opened
    from search, favourites, a home row or "More like this" still opens its details page, and Play there still stays
    on it; the tile page's List view (`listview.js`, `.listItem` rows, no `.card`) keeps the details page too.
+5. **Play again after a video in the Android app's own player (card A2, HI 2026-12-31).** In the Android app, after a
+   station (or any audio) and then a video, every later play failed silently: a spinner, no message, no request to the
+   server. Cause (jellyfin-web v12.4 `playbackmanager.js`, jellyfin-android v2.7.3; reproduced on the emulated tablet with
+   a station and with a plain library track): when something else starts, `onPlaybackChanging` stops the
+   current player and clears its item, but leaves it current until the new player's `onPlaybackStarted` (`onPlaybackChanging`,
+   :3614-3650). The app's
+   native video player (`assets/native/ExoPlayerPlugin.js`, the default video player) manages its own playlist
+   (`sendPlaybackListToPlayer`, :2493) and reports to the server from Kotlin (`PlayerViewModel.kt`), never to the page:
+   it fires no `playbackstart` and no `stopped`, so it never becomes current and the old audio player stays current
+   with no item. The next play reads `currentItem(oldPlayer).ServerId` in `onPlaybackChanging`, throws before its
+   `.catch(onPlaybackRejection)` is attached, and `playInternal`'s last catch only hides the spinner. jellyfin-web's own
+   video player reports its start, which is why the web client is fine.
+   The script runs the clean-up jellyfin-web runs itself when a player stops: `onPlaybackStopped`, bound to that
+   player's `stopped` (`bindStopped`), resets the queue, fires `playbackstop` and clears the current player.
+   `noteHandoff` records a `playbackstop` whose `nextMediaType` is `Video` (`Events.trigger` calls listeners as
+   `(event, info)`, `utils/events.ts:41-48`); every later `playbackstop` replaces it. `staleHandoffPlayer` requires the
+   handoff to be at least `HANDOFF_SETTLE_MS` (10 s) old, that same player still current and local, not playing, and no
+   player in `getPlayers()` holding an item, the current one included. The age is what keeps it off a start in flight
+   (RA finding): the new player gets its item only after the PlaybackInfo round trip (:2768), or for a URL item only when
+   `play()` resolves, so in that window the old player looks exactly as stale as after a native video; a tap there would
+   reset the queue a mixed playlist was starting its video from. A native video normally takes longer than 10 s to open,
+   play and close; if someone backs out sooner, taps within the 10 s fail as before and the first one after works. A start
+   slower than 10 s (a Live TV tuner, a slow YouTube iframe) can still be touched: for a single item that is one extra
+   `playbackstop` before the new player takes over; losing a queue needs a mixed queue whose video starts that slowly.
+   `clearStaleHandoff` then calls `events.trigger(player, 'stopped', [{}])` once per handoff, before any tap (a
+   capture-phase `click` listener on the document, registered ahead of the tile rule), on every `viewshow`, and by itself
+   `HANDOFF_SWEEP_MS` (30 s) after the handoff (HI's tablet test). The timed run is what removes jellyfin-web's playing
+   bar: it hides on the player's own `playbackstop` (`nowPlayingBar.js:612-622`), on a new player's start (`:649`) or on a
+   player change (`:683-698`). `onPlaybackChanging` fires none of them, and the native player reports nothing, so the old
+   audio bar stayed with a live pause button until the clean-up's `onPlaybackStopped` fired that `playbackstop` and
+   removed the current player. A native video of 30 s or more covers the page while the timer runs; after a shorter
+   clip, or backing out early, the bar shows until the timer or a tap or view change from 10 s on. On the emulator a
+   clean-up during native playback left the video playing and sent nothing to the server (the handoff already cleared
+   the stream, so `onPlaybackStopped` skips `reportPlayback`). A later `playbackstop` cancels the timer, a new handoff
+   restarts it, and every guard still applies. The timed run is one shot like the others (HI: once per video):
+   `HANDOFF_SWEEP_MS` must stay longer than `HANDOFF_SETTLE_MS`, or the settle guard refuses its only try. A start slower
+   than 30 s (the slow starts above) is now touched without a tap. After the timed run, a "Play On" of audio from
+   another client during a native video starts web audio over the video, the same as upstream when nothing played
+   before the native video (HI chose to note this).
+   **In the Android app's own player** (HI, after the tablet and phone pass: a quick look at a video and back still left
+   the bar for up to 30 s): the page gets no sign that the app's player opened or closed (emulator: no `focus`, `blur`,
+   `resize` or `visibilitychange` either way, and the app's player calls nothing on the page), so the wait cannot end on
+   the way back. At the handoff, though, `appPlayerTakesVideo` can tell that the app's player takes the video: the app's
+   `NativePlayer` bridge answers `isEnabled() === true` (`bridge/NativePlayer.kt`, the app's video player setting),
+   `playbackManager.syncPlayEnabled` is off, and a player with id `exoplayer` is registered. jellyfin-web then hands every
+   full-screen server video to that player (`ExoPlayerPlugin.canPlayItem`: enabled, full screen, no SyncPlay; priority
+   -1; `getPlayer`, :3054-3070, asks `canPlayItem` only when `item.Id` is set), which gets its own item list
+   (`sendPlaybackListToPlayer`), so the start the 10 s guard protects (a web player getting its item) is not happening,
+   and a clean-up during the app player's start touches nothing it uses (RA: no report reaches the server, the start
+   uses its own `playOptions.items`, and the spinner is hidden by `sendPlaybackListToPlayer` itself). Two videos go to
+   web players even then (RA finding), so `fullScreenServerItem` also requires the handoff's next item to have an `Id`
+   and not `playOptions.fullscreen === false` (`playWithIntros` gives the first item the play's options): a remote
+   trailer (`playTrailers`, a `Url` item with no `Id`, played by the YouTube player, whose `play()` resolves only once
+   YouTube plays) and theme media (`themeMediaPlayer.js`, `fullscreen: false`, the only such caller in v12.4; it can
+   follow a theme song, since its `isPlaying` guard is skipped for its own media). `noteHandoff` decides once, at the
+   handoff: `HANDOFF_SETTLE_APP_MS` (3 s) and `HANDOFF_SWEEP_APP_MS` (5 s) when both hold; 10 s and 30 s otherwise,
+   including no bridge (the web client), a bridge that throws, SyncPlay, or the app's web-player or external-player
+   setting. With those settings the video goes to a player that reports its start, so there is nothing stale and the
+   long timing is only a safety net. Emulator (app 2.7.3 debug build, Jellyfin 12.4):
+   the bar went about 5 s after Play while the native video kept playing (its media sessions stayed `PLAYING`); back
+   after about 2 s, the bar showed until about 5 s and then went without a tap; the station played afterwards. It logs
+   one info line when the current player cleared, and one warning if it did not (a jellyfin-web that stopped listening
+   for `stopped`), and never retries that handoff. HI chose media of every kind: music and a second video after the
+   native one are covered too, not only stations. Limits: before the timed run, a play started without a tap or a view
+   change (a "Play On" from another client) still fails; and a stale jellyfin-web video player
+   is never cleaned (after SyncPlay or a windowed web video, then a native video), because 12.4's HTML video player keeps a
+   private source that `isPlaying` reads and never clears. Upstream report: jellyfin/jellyfin-web#8900 (open), which
+   describes the same cause. Verified on the emulator (station, details page Play, a second video by
+   tap, a library track) and on desktop (jellyfin-web's own video player: no clean-up, audio after video plays).
 
 Extras (card 8d), each an endpoint on `JellywaveWebController` behind the same access filter and a block in the header:
 
@@ -1118,7 +1187,13 @@ station's playback start, a switch to another station with stale replies dropped
 settle (card L11; never during a switch, never for another item or player, never for a non-station item), a tap on a
 station tile on the mobile layout (card A1: plays it with no details page, no restart of the playing or starting station,
 selection mode left alone, and jellyfin-web's own click everywhere a guard fails; the harness runs a tap through capture
-and bubble phases, and its stand-in grid handler runs the multi-select step first), the bar class
+and bubble phases, and its stand-in grid handler runs the multi-select step first), the clean-up after a native video
+(card A2: on a tap before any other handler and on a view change, once per handoff, not within 10 s of the handoff (3 s
+when the Android app's own player takes the video, which needs its bridge on, SyncPlay off, that player registered and a
+full-screen server item next; not for a remote trailer or theme media),
+by itself at 30 s (5 s), never
+for a remote player, a playing one or one holding an item, nor after jellyfin-web's own video player took over; a faithful
+stand-in for `onPlaybackStopped`, error-code argument included, and a fake `Events.trigger`), the bar class
 and CSS, our narrow-width Stop, the player rebinding on `playerchange`, stop and an
 unlisted item removing it, a plain stream's header (its shape, no SUB/WAVE route called, `javascript:` and `data:`
 websites never becoming an `href`, markup in notes shown literally, switching SUB/WAVE ↔ plain both ways, a kind change

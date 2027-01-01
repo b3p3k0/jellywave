@@ -15,7 +15,11 @@
    from anywhere becomes a stop. Every other item keeps Jellyfin's pause;
    (4) card A1 (HI 2026-12-31): on the mobile layout (the Android app on phones and tablets) a tap on a listed station's
    tile on the tile's page plays it, so the user stays on that page and its header appears, instead of Jellyfin's
-   details page; desktop and TV keep Jellyfin's own click (see onTileTap). */
+   details page; desktop and TV keep Jellyfin's own click (see onTileTap);
+   (5) card A2 (HI 2026-12-31): after a video in the Android app's own player, which never reports to the page, jellyfin-web
+   keeps the stopped audio player current with no item and every later play fails silently; the script runs jellyfin-web's
+   own clean-up for that stale player before the next tap or on the next view, for media of every kind (see
+   clearStaleHandoff). */
 (function () {
     'use strict';
 
@@ -115,6 +119,30 @@
        check answers instead; every way out of playing fires playbackstop, which ends the window early (as do a failed start and
        a session change). */
     var TAP_PENDING_MS = 10000;
+    /* Card A2: the player event whose callback is jellyfin-web's onPlaybackStopped, and the media type of a handoff. */
+    var EVENT_STOPPED = 'stopped';
+    var MEDIA_VIDEO = 'Video';
+    /* Card A2 review: a handoff younger than this may be a start still in flight (the new player gets its item only after
+       the PlaybackInfo round trip, or for a URL item only when play() resolves), so it is left alone. A video in the
+       app's own player normally takes longer than this to open, play and close again. */
+    var HANDOFF_SETTLE_MS = 10000;
+    /* Card A2, tablet test: jellyfin-web's playing bar hides on the player's own playbackstop (nowPlayingBar.js
+       :612-622) or a player change (:683-698); a handoff to the native player fires neither and the clean-up fires both,
+       so the clean-up also runs by itself this long after the handoff, while a native video that long covers the page;
+       well past a normal start's PlaybackInfo round trip. Every guard still applies. It is one shot (HI: once per
+       video), so it must stay longer than HANDOFF_SETTLE_MS, or the settle guard refuses its only try. */
+    var HANDOFF_SWEEP_MS = 30000;
+    /* Card A2, HI 2026-12-31: a quick look at a video and back left the bar for up to HANDOFF_SWEEP_MS. In the Android
+       app with its own video player on (its NativePlayer bridge, isEnabled) and SyncPlay off, jellyfin-web hands every
+       full-screen server video to that player (assets/native/ExoPlayerPlugin.js canPlayItem; getPlayer asks canPlayItem
+       only when item.Id is set), which gets its own item list (sendPlaybackListToPlayer), so the start HANDOFF_SETTLE_MS
+       protects, a web player getting its item, is not happening. A remote trailer (a Url item, no Id) and theme media
+       (playOptions.fullscreen false) go to web players, so they keep the long timing (RA finding). Where it holds, the
+       clean-up may run after the first and runs by itself after the second. The sweep must stay longer than the settle
+       time, as above. */
+    var HANDOFF_SETTLE_APP_MS = 3000;
+    var HANDOFF_SWEEP_APP_MS = 5000;
+    var APP_PLAYER_ID = 'exoplayer';   // ExoPlayerPlugin's id
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
@@ -157,7 +185,9 @@
         title: null, titlePromise: null, titleSince: 0, titleTimer: null,
         playing: freshPlaying(),
         boundPlayer: null,
-        tapPending: null   // card A1: { id, at } of the last tile tap that started a play (see TAP_PENDING_MS)
+        tapPending: null,   // card A1: { id, at } of the last tile tap that started a play (see TAP_PENDING_MS)
+        handoff: null,   // card A2: { player, at } after jellyfin-web handed playback to a video player that has not reported since
+        handoffTimer: null   // card A2: the timed clean-up for that handoff (HANDOFF_SWEEP_MS)
     };
     /* Live collections, so the DOM-change check is a length read instead of a document query. */
     var listContainers = document.getElementsByClassName('itemsContainer');
@@ -1461,6 +1491,103 @@
         try { onTileTap(e); } catch (err) { console.warn('[Jellywave] tile tap failed', err); }
     }
 
+    /* Card A2 (HI 2026-12-31): play again after a video in the Android app's own player. jellyfin-web 12.4, when something
+       else starts, stops the current player and clears its item but leaves it current until the new player reports its
+       start (playbackmanager.js onPlaybackChanging, :3614-3650; onPlaybackStarted sets the new one). jellyfin-android
+       2.7.3's native video player manages its own playlist and reports to the server from Kotlin, never to the page
+       (assets/native/ExoPlayerPlugin.js fires no event; PlayerViewModel.kt reportPlaybackStopped), so it never becomes
+       current and nothing clears the old one. The next play of anything then reads currentItem(oldPlayer).ServerId in
+       onPlaybackChanging, throws before its rejection handler is attached, and playInternal's last catch only hides the
+       spinner: no message, no request. The cure is the clean-up jellyfin-web runs itself when a player stops: its
+       onPlaybackStopped, bound to that player's 'stopped' (bindStopped), resets the queue, fires playbackstop and clears the
+       current player. noteHandoff records the playbackstop that hands playback to a video, and every later playbackstop
+       replaces it (after jellyfin-web's own video player, which reports its start, the current player is that one, and its
+       stop fires playbackstop). staleHandoffPlayer then requires: the handoff at least its settle time old
+       (HANDOFF_SETTLE_MS, or HANDOFF_SETTLE_APP_MS when the Android app's own player takes the video; before that it may
+       be a start still in flight: the new player gets its item only after PlaybackInfo, so the item checks alone cannot
+       tell; RA finding), that same player still current and local, not playing, and no registered player holding
+       an item, the current one included. HI chose media of every kind, so this does not look at stations: a music track or
+       a second video after the native one fails the same way. The clean-up is tried once per handoff; if the player is
+       still current afterwards (a jellyfin-web that no longer listens for 'stopped'), one warning says so. It runs on a tap
+       or a view change, and by itself HANDOFF_SWEEP_MS (HANDOFF_SWEEP_APP_MS in the app's own player) after the handoff:
+       the player's own playbackstop that the clean-up fires is what hides jellyfin-web's playing bar, which otherwise
+       stays with a live pause button (HI's tablet test).
+       The timed run is one shot, like the others. Limits: before the timed run, a play started without a tap or a view
+       change (a "Play On" from another client) still fails; a start slower than the sweep time is touched without a
+       tap; and a stale jellyfin-web video player is never cleaned, because its isPlaying stays true in 12.4. Upstream:
+       jellyfin/jellyfin-web#8900. */
+    function noteHandoff(info) {
+        if (state.handoffTimer) { clearTimeout(state.handoffTimer); state.handoffTimer = null; }
+        state.handoff = null;
+        if (!info || !info.player || info.nextMediaType !== MEDIA_VIDEO) { return; }
+        var app = fullScreenServerItem(info.nextItem) && appPlayerTakesVideo();   // decided once, at the handoff
+        state.handoff = { player: info.player, at: Date.now(), settle: app ? HANDOFF_SETTLE_APP_MS : HANDOFF_SETTLE_MS };
+        state.handoffTimer = setTimeout(function () {
+            state.handoffTimer = null;
+            clearStaleHandoff();
+        }, app ? HANDOFF_SWEEP_APP_MS : HANDOFF_SWEEP_MS);
+    }
+
+    /* The item that playWithIntros hands over carries the play's options (truncatePlayOptions), fullscreen included. */
+    function fullScreenServerItem(item) {
+        return !!(item && item.Id) && !(item.playOptions && item.playOptions.fullscreen === false);
+    }
+
+    /* True only when the Android app's own video player will take a full-screen video: its bridge says it is on, SyncPlay
+       is off, and that player is registered. Anything else, or anything that throws, keeps the long timing. */
+    function appPlayerTakesVideo() {
+        try {
+            var bridge = window.NativePlayer;
+            var pm = state.deps && state.deps.playbackManager;
+            if (!bridge || typeof bridge.isEnabled !== 'function' || bridge.isEnabled() !== true) { return false; }
+            if (!pm || pm.syncPlayEnabled || !pm.getPlayers) { return false; }
+            var players = pm.getPlayers() || [];
+            for (var i = 0; i < players.length; i++) {
+                if (players[i] && players[i].id === APP_PLAYER_ID) { return true; }
+            }
+        } catch (err) {
+            // keep the long timing
+        }
+        return false;
+    }
+
+    function staleHandoffPlayer() {
+        var handoff = state.handoff;
+        var pm = state.deps && state.deps.playbackManager;
+        if (!handoff || !pm || !pm.getCurrentPlayer || !pm.getPlayers || !pm.currentItem) { return null; }
+        if (Date.now() - handoff.at < handoff.settle) { return null; }   // may still be starting
+        var player = pm.getCurrentPlayer();
+        if (!player || player !== handoff.player || !player.isLocalPlayer) { return null; }
+        if (pm.isPlaying && pm.isPlaying(player)) { return null; }
+        var players = pm.getPlayers() || [];
+        for (var i = 0; i < players.length; i++) {
+            if (players[i] && pm.currentItem(players[i])) { return null; }   // its own item, or a start in flight: never interfere
+        }
+        return player;
+    }
+
+    function clearStaleHandoff() {
+        if (!state.handoff) { return; }   // the common path: one read
+        try {
+            var player = staleHandoffPlayer();
+            if (!player) { return; }
+            state.handoff = null;   // once per handoff, whatever happens below
+            state.deps.events.trigger(player, EVENT_STOPPED, [{}]);
+            if (state.deps.playbackManager.getCurrentPlayer() === player) {
+                console.warn('[Jellywave] the player left over from a video in another player did not clear; playback may not start');
+                return;
+            }
+            console.info('[Jellywave] cleared the player left over from a video in another player, so playback works again');
+        } catch (err) {
+            console.warn('[Jellywave] player clean-up failed', err);
+        }
+    }
+
+    /* Capture phase on the document: before jellyfin-web's own click handlers and before onTileTap (registered first). */
+    function onAnyTap() {
+        clearStaleHandoff();
+    }
+
     /* A view was shown, or the DOM settled: check the session, then add the header and the drawer link
        where their containers exist. The containers are checked through live collections first. */
     function onDomChange(root) {
@@ -1480,6 +1607,7 @@
     /* jellyfin-web dispatches a bubbling viewshow on every view it shows (viewManager.js for legacy views,
        Page.tsx for React ones); this is the main path for the header. */
     function onViewShow(e) {
+        clearStaleHandoff();   // card A2: back in the web UI after a native video
         var view = e && e.target && e.target.querySelectorAll ? e.target : document;
         try { onDomChange(view); } catch (err) { console.warn('[Jellywave] view check failed', err); }
     }
@@ -1499,6 +1627,7 @@
         state.booted = true;
         state.deps = deps;
         document.addEventListener('viewshow', onViewShow);
+        document.addEventListener('click', onAnyTap, true);   // capture, first: card A2's clean-up before any tap is handled
         document.addEventListener('click', onTileTapSafe, true);   // capture: before jellyfin-web's handler on the grid (card A1)
         new MutationObserver(onMutation).observe(document.body, { childList: true, subtree: true });
         injectBarStyle();
@@ -1525,8 +1654,11 @@
             // repaint right away instead of waiting for the next tick. (12.3's playbackManager itself fires playbackstop
             // only; pause, unpause and statechange come from players, so here they come from other versions, if at all.)
             ['pause', 'unpause', 'statechange', 'playbackstop'].forEach(function (name) {
-                deps.events.on(deps.playbackManager, name, function () {
-                    if (name === 'playbackstop') { state.tapPending = null; }   // card A1: a stop ends any pending start
+                deps.events.on(deps.playbackManager, name, function (e, info) {
+                    if (name === 'playbackstop') {
+                        state.tapPending = null;   // card A1: a stop ends any pending start
+                        noteHandoff(info);   // card A2: a handoff to a video player, or none
+                    }
                     state.playing.barTag = null;
                     setTimeout(function () {
                         // A stop, or another item: the header follows (gone, or another station's).

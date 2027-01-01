@@ -572,3 +572,43 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - (review round) An extra reset that no test can tell apart is a reason to read the paths, not to write a test that
   pretends. The pending tap's clear on `playbackstart` survived its mutant because the "already playing" check and
   `playbackstop` already cover every way in and out; it was removed.
+
+## Card A2: play again after a video in the Android app's own player (2026-12-31)
+
+- A silent failure with no server request is a client-side throw until proven otherwise; look for a promise chain whose
+  last `.catch` only tidies up. jellyfin-web's `playInternal` hides the spinner in its final catch, and a synchronous
+  throw inside `.then(() => f().catch(handler))` skips `handler`, because `f` threw before `.catch` was attached. The
+  test host log (no PlaybackInfo) and the tablet's logcat (no console error) together pointed there before any code
+  was read.
+- A host app that wraps a web client can break the client's state machine without touching its code: jellyfin-android's
+  native player takes playback through the client's player list but never reports back, so the client's "current
+  player" outlives the playback it describes. When a bug appears only in a wrapper, read the wrapper's injected scripts
+  (`assets/native/*.js`) for the events they do not fire.
+- The release Android app writes the WebView console to logcat under the `WebView` tag, so a USB-connected device gives
+  the page's console without a debug build: `adb -s <serial> logcat -d -v time`, filtered by the time of the
+  reproduction (the device clock may be in another zone than the server's log).
+- Try a repair by hand on the real client before writing it: replaying the stale player's own `stopped` callback over
+  DevTools showed that jellyfin-web's `onPlaybackStopped` clears the state and the next Play works, so the fix could
+  drive the client's own clean-up instead of rewriting its fields.
+- A repair that claims success needs to check the result. The mutant that dropped the "tried once" reset survived until
+  the code verified that the current player had actually changed; a jellyfin-web that stops listening for `stopped`
+  would otherwise have logged "cleared" on every tap.
+- (review round) "No item anywhere" is not "nothing starting". jellyfin-web records the old player's stop before the new
+  player has its item (that waits for PlaybackInfo), so for a moment a legitimate start looks exactly like the stale
+  state. When a guard reads state that a host builds in steps, list the steps with their order and ask which state each
+  one leaves; the window between two steps is where a state-only guard lies.
+- (review round) Search upstream before drafting a report: jellyfin-web#8900 already had the cause, a confirmation and
+  a workaround. Link it from the docs instead of filing a duplicate.
+- (tablet test) Fixing the action a user tried can expose a symptom they never reached before. With playback working
+  again, HI noticed the stale playing bar that had always been there after a native video. Ask what else listens for the
+  state you repair (here the bar listens on the player, not the manager), and whether your repair runs early enough for
+  what the user sees first.
+- (RA re-check) A timer bolted onto a once-only action needs its own once-only test: the harness passed a `setInterval`
+  version of the one-shot timer because no scenario waited a second period after a guard cleared.
+- (deploy) "Deployed" is a claim to check, not a result: the checksum on the test host after the reboot showed the
+  earlier build, so HI's tablet pass belonged to that build. Check the host before reading a device test.
+- (app-player timing) When a component gives no event to end a wait on, look for a fact that is already true at the
+  start: the app's own bridge said which player would take the video, so the long guard could be skipped where its
+  reason did not apply, instead of shortening it everywhere.
+- (app-player timing, RA) "Every video goes to player X" is a claim about another component's router: read all its
+  branches (here getPlayer's server-item and Url-item paths) before resting a safety argument on it.
