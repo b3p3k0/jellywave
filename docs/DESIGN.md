@@ -2133,15 +2133,18 @@ referencing 12.3.0.0. They and every other release before 0.5.0.0 (0.1.0.0 to 0.
 
 **Images.** The catalog image is `Assets/banner.png` (1280×720, the brand sheet's "panel" banner): `manifest.json`'s
 `imageUrl` points at it on `main`, and `build.sh` copies it into the zip as `thumb.png`. It is not embedded; the tile
-and the stations' own fallback picture are the embedded `Assets/logo.png`. Jellyfin 12.4 draws plugin images as 16:9
-cards cropped to fill, so the banner is 16:9. How Jellyfin takes the image (source read at tag v12.4,
+and the stations' own fallback picture are the embedded `Assets/logo.png`. Jellyfin 12.4 draws plugin images in wide
+cards cropped to fill (jellyfin-web: a fixed 240 px card height, the width from the grid), about 16:9 at desktop widths,
+so the banner is 16:9; at other widths a little is cropped from the sides or from top and bottom. How Jellyfin takes the image (source read at tag v12.4,
 `PluginManager.PopulateManifest`/`ReconcileManifest`, `InstallationManager`): an install extracts the zip into a new
 `<name>_<version>` folder, downloads `imageUrl` into it under the URL's last segment (`banner.png`) unless a non-empty
 file of that name is there, and writes `meta.json` with that `imagePath`, unless the zip's own `meta.json` already
-names one (ours names none). The catalog refresh, on every dashboard visit, repeats this for every installed version,
-but the `imagePath` already in that folder's `meta.json` wins. So a server that installed an earlier version keeps its
+names one (ours names none). The catalog refresh (every `/Packages` call, so every visit to the catalog) repeats this
+for every installed version the manifest still lists, but the `imagePath` already in that folder's `meta.json` wins;
+the `banner.png` it downloads into an older version's folder stays unused. So a server that installed an earlier version keeps its
 old image until it installs a new version, and a fresh install or an update shows the current one. A manual install
-(the zip copied by hand) has no `imagePath` and shows a puzzle piece.
+(the zip copied by hand) has no `imagePath`: the web client then shows the catalog's `imageUrl` when the server lists
+Jellywave's repository (jellyfin-web `usePluginDetails`), and a puzzle piece when it does not.
 
 To cut a release, bump `<Version>` in `Directory.Build.props` and the `changelog` line in `build.yaml`, commit, tag that
 commit `v<version>` and push the tag. The workflow fails on purpose if the tag version does not match

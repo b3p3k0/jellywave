@@ -3851,9 +3851,10 @@ approval gates implementation.
   - `Assets/logo.png` (the SUB/WAVE wave, 512×512) does four jobs: the My Media tile (embedded, `GetChannelImage`), the
     picture of every station without its own (embedded), the catalog image (`manifest.json` `imageUrl`, read from raw
     main), and the release zip's `thumb.png` (`scripts/build.sh`).
-  - Jellyfin 12.4 shows plugin images as 16:9 cards, cropped to fill (Dashboard → Plugins, and the catalog). A catalog
-    install downloads `imageUrl` into the plugin folder and points `meta.json` `imagePath` at it (test host); a manual
-    install has no `imagePath` and shows a puzzle piece.
+  - Jellyfin 12.4 shows plugin images in wide cards, cropped to fill, about 16:9 at desktop widths (Dashboard → Plugins,
+    and the catalog). A catalog install downloads `imageUrl` into the plugin folder and points `meta.json` `imagePath`
+    at it (test host); a manual install has no `imagePath` and shows the catalog's `imageUrl` if the server lists
+    Jellywave's repository, else a puzzle piece (corrected by the RA, below).
   - The release scripts rewrite only `manifest.json`'s `versions` (`update-manifest.sh`); its `imageUrl`, `overview` and
     `description` are kept by hand, so a change shows in the catalog as soon as it is on main. `build.yaml`'s `overview`
     goes into the zip's `meta.json` (the installed plugin's page) at the next release.
@@ -3872,7 +3873,7 @@ approval gates implementation.
   4. **Finn is not named in README or GUIDE**; only the strip's alt text and the brand sheet name them (HI: an easter
      egg for screen-reader users).
   5. **The repo stays as light as possible:** only the slim brand sheet and the images the repo uses (banner, strip,
-     social card). The rest of the kit lives outside the repo, under `/home/kevin/DEV/jellywave-brand/`.
+     social card). The rest of the kit lives outside the repo, under `~/DEV/jellywave-brand/`.
 - **Card D1 (DA).**
   1. `Jellyfin.Plugin.Jellywave/Assets/banner.png`: decision 1's banner, rendered with the kit, `optipng`. Not embedded
      (catalog and zip only). `logo.png` stays as it is: the tile and the station pictures are pieces 2 and 3.
@@ -3886,7 +3887,7 @@ approval gates implementation.
      in the README changes.
   6. DESIGN: the tile line (`logo.png`, unchanged) and Packaging (`thumb.png` and `imageUrl` are the banner; top-level
      manifest fields are hand-kept). LESSONS_LEARNED appended.
-  7. **Outside the repo (no git):** `/home/kevin/DEV/jellywave-brand/` gets a copy of the kit from `brand-finn`, the
+  7. **Outside the repo (no git):** `~/DEV/jellywave-brand/` gets a copy of the kit from `brand-finn`, the
      render scripts from `local/finn/shift/` plus the new strip and banner scripts, and the renders. Copies only: nothing
      is deleted; `brand-finn`, its bundle and `local/finn/` stay until HI decides.
   8. **Steps for HI, with MI's commands:** the GitHub About line (`gh repo edit b3p3k0/jellywave --description "…"`, run
@@ -3902,7 +3903,7 @@ approval gates implementation.
 - **HI check (numbered table at the time):** the GitHub page in both themes, the catalog card where Jellywave's
   repository is added, the social preview after upload.
 - **Out of scope.** The My Media tile, placeholder scenes, the tile cache fix (pieces 2 and 3); the puzzle piece for
-  manual installs (Jellyfin reads `imagePath` only from a catalog install); the release itself.
+  manual installs on servers without Jellywave's repository; the release itself.
 - **Git steps.**
   1. This plan (`docs:`), on `brand-readme`.
   2. After HI approval: assets (`feat:` for banner, manifest and build script), docs (`docs:` for README, brand sheet,
@@ -3924,9 +3925,23 @@ approval gates implementation.
     list (DESIGN, CLAUDE.md).
   - The DLL's bytes change with every commit (the SDK stamps the commit into the informational version), so a DLL
     checksum no longer proves "no code changed"; the diff under `Jellyfin.Plugin.Jellywave/` does.
-  - Outside the repo: `/home/kevin/DEV/jellywave-brand/` (kit, tools, renders, the four mockup pages). Copies only.
+  - Outside the repo: `~/DEV/jellywave-brand/` (kit, tools, renders, the four mockup pages). Copies only.
 - **D1 verification.** `scripts/build.sh`: the zip holds the DLL, `meta.json` and `thumb.png`, and `thumb.png` is
   byte-equal to `banner.png`; `check-manifest.sh` only "ok"; `publishRelease.test.sh` 79 passed; .NET build 0 warnings,
   1663 tests; config page harness 757, station page harness 768. README and BRAND.md rendered by GitHub's Markdown API
   in dark and light; every relative link, image and anchor in README, BRAND.md, GUIDE and BUILD resolves.
+- **D1 RA review (separate agent): revise, docs only**, one Required, no Blocker; packaging, images and README
+  correct; every sentence of DESIGN's "Images." paragraph checked against Jellyfin v12.4. MI took:
+  - **R1.** A manual install shows the catalog's `imageUrl` when the server lists Jellywave's repository (jellyfin-web
+    `usePluginDetails` falls back to `packageInfo.imageUrl`), a puzzle piece only when it does not; the server reads
+    any folder's `meta.json`, not only a catalog install's. DESIGN and PLAN reworded.
+  - **S1.** Cards are a fixed 240 px high with the width from the grid, so about 16:9 at desktop widths, not exactly;
+    DESIGN, BRAND and PLAN say so. **S4.** The personal path in PLAN became `~/DEV/jellywave-brand/`.
+  - **N1** (Finn fills most of the strip's height, not all), **N2** (the refresh runs on every `/Packages` call, only
+    for versions still listed, and leaves an unused `banner.png` in older folders), **N3** (LESSONS no longer quotes a
+    phrase the plan lacks), **N4** (`build.sh`'s message).
+  - For HI, one at a time: **S2** (256-colour images at about a third of the size) and **S3** (the README has no
+    heading for screen readers since the strip replaced `# Jellywave`). Not taken now: the RA's idea of writing
+    `imagePath: thumb.png` into `meta.json` (manual installs would get the image, but catalog installs would then use
+    the zip's copy instead of `imageUrl`); a possible later card, HI's call.
 

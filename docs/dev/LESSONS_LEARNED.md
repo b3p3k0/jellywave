@@ -685,8 +685,9 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   the zip's thumbnail at once; replacing it would have put a banner with words on the tile and on every logo-less
   station. The catalog image got its own file.
 - **Read the server's code before promising how a change lands.** Jellyfin keeps a plugin's first image until the next
-  version installs; the catalog shows the new one at once. Without reading `PluginManager` the plan's "~70% sure" would
-  have gone into the docs as a guess.
+  version installs; the catalog shows the new one at once. Without reading `PluginManager` the "about 70% sure" from the
+  planning talk would have gone into the docs as a guess. And read the client too: the RA found that jellyfin-web
+  falls back to the catalog's `imageUrl` for a manual install, which the server code alone did not show.
 - **A DLL checksum is not a code-change check any more.** The commit hash is stamped into the version string.
 - **GitHub's `/markdown` API has two modes.** `gfm` is comment style (single newlines become line breaks); a README is
   `markdown` mode.

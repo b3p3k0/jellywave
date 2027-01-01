@@ -60,7 +60,7 @@ if [ "${UPDATE_MANIFEST:-0}" = "1" ]; then
   echo "== Updating manifest.json (UPDATE_MANIFEST=1) =="
   "$ROOT/scripts/update-manifest.sh" "$VERSION" "$CHANGELOG" "$TIMESTAMP"
 else
-  echo "== manifest.json left alone (release workflow owns it; UPDATE_MANIFEST=1 to refresh) =="
+  echo "== manifest.json left alone (the release workflow writes its versions; UPDATE_MANIFEST=1 to refresh) =="
 fi
 
 echo "== Done =="

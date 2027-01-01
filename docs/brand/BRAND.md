@@ -18,13 +18,13 @@ cutout, the icon sizes, the scenes and the scripts that draw them) is kept outsi
 
 **Banner and social card ("panel" layout).** Finn fills the card left of centre (their figure centred at 27% of the
 width). A navy panel with a cream border sits at 50–96% of the width and 22–78% of the height, corner radius 7% of the
-height; the wordmark and the tagline are centred in it. Jellyfin draws plugin images as 16:9 cards cropped to fill,
-so the banner is drawn at 16:9 and nothing is cropped.
+height; the wordmark and the tagline are centred in it. Jellyfin draws plugin images in wide cards cropped to fill,
+about 16:9 at desktop widths, so the banner is drawn at 16:9; keep anything important away from the edges.
 
 ![The README header strip](header-strip.png)
 
 **Header strip.** A 10:1 strip: the sun is centred behind a navy box that holds the wordmark only, and Finn surfs in
-from the left at the strip's full height. The 20 rays run out to every edge. This is a deliberate variation: here Finn
+from the left, filling most of the strip's height. The 20 rays run out to every edge. This is a deliberate variation: here Finn
 is not in front of the sun, as they are in the standard.
 
 ## The standard
