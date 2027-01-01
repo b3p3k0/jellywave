@@ -26,7 +26,8 @@ Sign in to Jellyfin as an administrator.
 
 **Build it yourself:** see [docs/BUILD.md](docs/BUILD.md). You then install and update it by hand.
 
-The settings live at Dashboard → Plugins → Jellywave.
+The settings live at Dashboard → Plugins → Jellywave. Before you rename the tile, read
+[User guide → The tile name](docs/GUIDE.md#the-tile-name): a rename makes a new tile.
 
 ## Default stations
 
