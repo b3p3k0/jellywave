@@ -3807,6 +3807,11 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
   unchanged. The real page as that user (headless): the saved choice painted the stub station's full card and stripe;
   the toggle turned both off and saved `false`; no console error. The user was then removed and the dev server's plugin
   configuration, branding CSS and stations restored and read back.
+- **HI device check (2027-01-01), test host build `f108a137…`: all 11 steps pass** (MI first checked the installed
+  checksum, the restart log and the served `ui.js?v=187e79391380`). Desktop: the admin checkbox, the palette toggle,
+  the cream card with red buttons and the bar line, kept after a reload. Galaxy Tab S6 Lite and Pixel 9, Jellyfin
+  Android 2.7.3: the choice followed the account, turned off and on, held after a force-close. Jellyfin Light: the
+  request fields readable. The admin switch off removed the toggle and the colours.
 - **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
   - A mutant pass on the check, the cache and the page gates.
   - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
