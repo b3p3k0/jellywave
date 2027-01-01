@@ -634,3 +634,24 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   with only a log line to show for it. A shared JSON list run by both harnesses now pins them together.
 - (RA) An optional dependency on a security check is a silent off switch. The network manager was optional for the
   tests' sake; requiring it moves the stub into the tests and makes a missing one fail closed.
+
+## Issue #14 evaluation and the README rework (2027-01-01)
+
+- Evaluate before planning. Issue #14 got a full plan card (PA) before anyone asked whether it was worth building;
+  HI then parked it after a short evaluation. A live check of the starter stations (none sends a cover link or an
+  "Artist - Title") settled more than the plan did. For a feature request, start as AA: who gains, checked live,
+  against what it costs to build and keep.
+- Look at the real data before designing for it. The issue's own example feed listed the next song first and used
+  cover paths that resolve against a directory other than the feed's; "field names" alone would have shown the
+  wrong cover. One `curl` found both.
+- Third-party terms decide a design before the code does. Apple's and Deezer's API terms rule out cover lookup for
+  this use (promotion-only artwork; no radio, no images, no local copies), and MusicBrainz warns it blocks
+  distributed apps that load it. Read the terms pages live; they change.
+- A README on `main` describes `main`, not the release. 23 commits after v0.5.0.0 it documented four changes
+  catalog users did not have. Check `git log <last tag>..HEAD` in a docs pass.
+- A separate reviewer on another vendor earns its cost on prose too: of 40 findings, two were code facts the
+  rewrite had wrong (Reload status needs "Show what's playing"; the update loop falls back to 30 s). Check a
+  reviewer's code claims in the source before taking them, and drop findings that contradict HI's brief.
+- The agent shell can sit inside HI's desktop session. `xvfb-run` does not hide a Chromium window on Wayland: it
+  opened on HI's desktop, signed in to the dev server, twice. Check `WAYLAND_DISPLAY` before starting anything with
+  a window, and run it headless or with `env -u WAYLAND_DISPLAY`.

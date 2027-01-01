@@ -3638,3 +3638,23 @@ written for HI review; approval gates implementation. Follows "Outside contribut
   The page, README and DESIGN now say so.
 - **Accepted 2027-01-01 (MI, after the separate RA's review round and HI's config page check).** Merged by HI as PR #19
   (squash 748e0e9), which closed #15. Issue #14 parked by HI (plan on the local branch `feed-covers`).
+
+## Docs: README rework and release prep (2027-01-01)
+
+Track: fast lane (docs only), with a separate Codex editorial review. HI asked for a short README for new admins.
+
+- **Freshness pass** against the code (PR #21, first commit): limits, timings, UI labels, defaults and links all held;
+  three fixes (plain stream covers in the intro, a refused cover falls back to the station's own logo, the update
+  interval also paces plain stream pictures).
+- **Rework (PR #21, squash 008d00a).** README 614 → 132 lines: a screenshot of the whole web client (SUB/WAVE demo,
+  station page panels open, playing bar with Stop), SUB/WAVE first, install from the catalog or by building, "Default
+  stations", no 0.4.x upgrade section or withdrawn-version notes. Reference detail moved to `docs/GUIDE.md`, build and
+  manual install to `docs/BUILD.md` (plugin folders checked on a Debian package install and the official Docker image).
+  Codex review: 40 findings, all taken but three that contradicted HI's brief. 0 broken links.
+- **Close-out** (branch `docs-closeout`): DESIGN and THREAT-MODEL point at the user guide where a fact moved there;
+  CLAUDE.md records the docs layout; LESSONS_LEARNED appended.
+- **HI decision: release soon.** `main` is 23+ commits past v0.5.0.0 (#12, #16, #17, #18, #19, #21), and the README
+  now describes features catalog users lack until then. HI has more work to finish first. Open for the release: the
+  version number, the `build.yaml` changelog (the current text is 0.5.0.0's, and it mentions the 0.4.x upgrade), the
+  "Tested on" rows, and the release steps in DESIGN → Packaging.
+
