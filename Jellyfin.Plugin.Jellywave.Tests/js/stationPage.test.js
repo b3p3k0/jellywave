@@ -48,6 +48,12 @@ function matchComplex(el, parts) {
 class Node {
   constructor(env, tag) {
     this.env = env; this.tagName = tag; this.children = []; this.parentNode = null; this.attrs = {}; this.style = {};
+    // Station colours (card C2): custom properties through setProperty, as on a CSSStyleDeclaration.
+    Object.defineProperties(this.style, {
+      setProperty: { value(k, v) { this[k] = String(v); } },
+      removeProperty: { value(k) { const v = this[k]; delete this[k]; return v === undefined ? '' : v; } },
+      getPropertyValue: { value(k) { return this[k] === undefined ? '' : String(this[k]); } }
+    });
     this.listeners = {}; this._text = ''; this.disabled = false; this.open = false; this.title = ''; this.src = ''; this.href = '';
     if (tag !== 'select') { this.value = ''; }
     const self = this;
@@ -151,7 +157,8 @@ function feedOf(model, id) {
     StationId: id, StationName: st ? st.Name : id, ChannelId: model.channelId, ItemId: st ? st.ItemId : null, ImageTag: 'cover-' + id,
     Title: 'Title ' + id, Artist: 'Artist ' + id, Album: 'Album ' + id, TrackLine: 'Artist ' + id + ' – Title ' + id, SongId: (model.songs && model.songs[id]) || 'song-' + id,
     Dj: (model.djs && model.djs[id]) || 'DJ ' + id, DjAvatarId: (model.avatars && model.avatars[id]) || 'dj_' + id, Show: 'Show ' + id, Recent: model.noRecent ? [] : ['Old ' + id], LyricsEnabled: !model.lyricsOff,
-    FetchedUtc: '2026-10-27T00:00:00Z', Online: true
+    FetchedUtc: '2026-10-27T00:00:00Z', Online: true,
+    Theme: model.themes && model.themes[id] ? JSON.parse(JSON.stringify(model.themes[id])) : null   // card C2
   };
 }
 
@@ -289,7 +296,10 @@ async function open(options) {
     getJSON: url => request('GET', url),
     ajax: o => request(o.type, o.url, o.data),
     getImageUrl: (id, o) => 'img/' + id + '?tag=' + o.tag + '&size=' + o.maxWidth,
-    getCurrentUser: () => Promise.resolve({ Name: 'kevin' })
+    getCurrentUser: () => Promise.resolve({ Name: 'kevin' }),
+    // jellyfin-apiclient 1.11.0: GET and POST DisplayPreferences/{id}?userId=&client= (card C2).
+    getDisplayPreferences: (id, userId, app) => request('GET', 'DisplayPreferences/' + id + query({ userId, client: app })),
+    updateDisplayPreferences: (id, obj, userId, app) => request('POST', 'DisplayPreferences/' + id + query({ userId, client: app }), JSON.stringify(obj))
   };
   // jellyfin-web 12.3: after a stop the player stays current and currentItem may linger, but isPlaying(player) is
   // false; a pause keeps isPlaying(player) true (the HTML players' currentSrc() survives a pause) and paused() true.
@@ -337,6 +347,11 @@ async function open(options) {
     ApiClient: client,
     MediaMetadata: class { constructor(o) { Object.assign(this, o); } }
   };
+  // Station colours (card C2): the browser's CSS.supports, refusing the colours in opts.unsupported; opts.noCss: an old
+  // browser without it.
+  if (!opts.noCss) {
+    window.CSS = { supports: (prop, value) => prop === 'color' && !(opts.unsupported || []).includes(value) };
+  }
   // Card A2: the Android app's NativePlayer bridge (bridge/NativePlayer.kt, @JavascriptInterface isEnabled: the app's
   // own video player is on). opts.nativePlayer: true, false, or 'throws'; left out, the page has no bridge (web client).
   if (opts.nativePlayer !== undefined) {
@@ -387,6 +402,14 @@ async function open(options) {
         const m = env.model;
         const subWave = id => m.stations.some(s => s.Id === id && s.Kind !== 'Stream');
         // Card L6: the title route answers for a listed plain stream only (404 otherwise), from model.titles.
+        // Card C2: Jellyfin answers a user's display preferences record (a default one when none is saved) and saves a POST.
+        if (u.pathname === '/DisplayPreferences/jellywave') {
+          const user = u.searchParams.get('userId');
+          m.prefs = m.prefs || {};
+          if (r.method === 'POST') { m.prefs[user] = r.data; r.resolve(''); }
+          else { r.resolve(JSON.parse(JSON.stringify(m.prefs[user] || { Id: 'jellywave', Client: 'jellywave', CustomPrefs: {} }))); }
+          continue;
+        }
         if (u.pathname === '/Jellywave/Title') {
           const st = m.stations.find(s => s.Id === sid);
           if (!st || st.Kind !== 'Stream') { r.reject({ status: 404 }); }
@@ -3220,6 +3243,188 @@ scenario('A2 the timing is decided once, at the handoff', async () => {
   p.window.NativePlayer.isEnabled = () => false;   // the setting changes while the video plays
   await p.advance(5000);
   check(p.cleanups === 1, 'A2 a later answer from the bridge does not change this handoff\'s timing');
+});
+
+// ---- Station colours, card C2: the panel takes the station's theme when the feed carries one (admin on) and the user
+// has opted in (DisplayPreferences 'jellywave', CustomPrefs.stationColors). Variables go on the header and the bar only.
+const NIGHT = { Id: 'night', Mode: 'dark', Tokens: { accent: '#ff0000', bg: '#101010', surface: '#181818', ink: '#eeeeee', muted: '#999999', line: 'rgba(255, 255, 255, 0.2)' } };
+const DAY = { Id: 'day', Mode: 'light', Tokens: { accent: '#0000ff', bg: '#ffffff', surface: '#fafafa', ink: '#111111', muted: '#666666', line: 'rgba(0, 0, 0, 0.2)' } };
+const withThemes = (themes, extra) => Object.assign(baseModel(), { themes }, extra || {});
+const colorsModel = (extra) => withThemes({ live: NIGHT }, extra);
+const jwVar = (el, name) => (el && el.style.getPropertyValue ? el.style.getPropertyValue(name) : '');
+const toggleOf = p => p.$('.jellywave-colors-toggle');
+const prefRequests = p => p.requests.filter(r => r.url.startsWith('DisplayPreferences/'));
+const barColoured = p => p.document.body.classList.contains('jellywave-station-colors') && jwVar(p.bar, '--jw-accent') !== '';
+
+scenario('C2 no theme in the feed: no toggle, no colours, no preference asked', async () => {
+  const p = await open();
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(p.header() !== null, 'C2 the header shows');
+  check(!p.shown(toggleOf(p)), 'C2 the toggle stays hidden without a theme (admin off)');
+  check(prefRequests(p).length === 0, 'C2 the user\'s preference is not asked');
+  check(jwVar(p.header(), '--jw-accent') === '' && !barColoured(p), 'C2 nothing painted');
+});
+
+scenario('C2 a theme and no opt-in: the toggle shows, off, and nothing is painted', async () => {
+  const p = await open({ model: colorsModel() });
+  await p.serve();
+  await playStation(p, 'item-live');
+  const t = toggleOf(p);
+  check(p.shown(t), 'C2 the toggle shows');
+  check(t.getAttribute('aria-pressed') === 'false', 'C2 it is off');
+  const asked = prefRequests(p);
+  check(asked.length === 1 && asked[0].method === 'GET' && asked[0].url === 'DisplayPreferences/jellywave?userId=user-a&client=jellywave', 'C2 the preference is asked once, the user\'s own record (' + asked.map(r => r.url).join() + ')');
+  check(jwVar(p.header(), '--jw-accent') === '' && !p.header().classList.contains('jellywave-colors-full'), 'C2 nothing painted');
+  await p.advance(15000);
+  await p.serve();
+  check(prefRequests(p).length === 1, 'C2 ticks do not ask the preference again');
+});
+
+scenario('C2 opting in paints the header and the bar, and saves the choice', async () => {
+  const p = await open({ model: colorsModel() });
+  await p.serve();
+  await playStation(p, 'item-live');
+  toggleOf(p).click();
+  await settle();
+  const h = p.header();
+  check(h.classList.contains('jellywave-colors-full') && !h.classList.contains('jellywave-colors-accent'), 'C2 the full card');
+  check(jwVar(h, '--jw-accent') === '#ff0000' && jwVar(h, '--jw-surface') === '#181818' && jwVar(h, '--jw-ink') === '#eeeeee' && jwVar(h, '--jw-bg') === '#101010' && jwVar(h, '--jw-muted') === '#999999' && jwVar(h, '--jw-line') === 'rgba(255, 255, 255, 0.2)', 'C2 every token on the header');
+  check(jwVar(h, '--jw-accent-ink') === '#000' || jwVar(h, '--jw-accent-ink') === '#fff', 'C2 an ink colour for text on the accent');
+  check(toggleOf(p).getAttribute('aria-pressed') === 'true', 'C2 the toggle reads on');
+  check(barColoured(p) && jwVar(p.bar, '--jw-accent') === '#ff0000', 'C2 the bar gets the stripe');
+  check(jwVar(p.document.documentElement, '--jw-accent') === '' && jwVar(p.document.body, '--jw-accent') === '', 'C2 never on the root or the body');
+  const post = prefRequests(p).find(r => r.method === 'POST');
+  check(!!post && post.url === 'DisplayPreferences/jellywave?userId=user-a&client=jellywave' && post.data.CustomPrefs.stationColors === 'true', 'C2 the choice is saved in the user\'s own record');
+  await p.serve();
+  check(toggleOf(p).getAttribute('aria-pressed') === 'true' && jwVar(p.header(), '--jw-accent') === '#ff0000', 'C2 still on once saved');
+  toggleOf(p).click();
+  await p.serve();
+  check(jwVar(p.header(), '--jw-accent') === '' && !p.header().classList.contains('jellywave-colors-full') && !barColoured(p), 'C2 opting out clears the header and the bar');
+  check(prefRequests(p).filter(r => r.method === 'POST').pop().data.CustomPrefs.stationColors === 'false', 'C2 the opt-out is saved');
+});
+
+scenario('C2 a saved opt-in paints at once and keeps the rest of the record', async () => {
+  const p = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', SortBy: 'Keep', CustomPrefs: { stationColors: 'true', other: 'x' } } } }) });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(jwVar(p.header(), '--jw-accent') === '#ff0000' && barColoured(p), 'C2 painted from the saved choice');
+  toggleOf(p).click();
+  await p.serve();
+  const post = prefRequests(p).find(r => r.method === 'POST');
+  check(post.data.SortBy === 'Keep' && post.data.CustomPrefs.other === 'x' && post.data.CustomPrefs.stationColors === 'false', 'C2 a save changes only our key');
+});
+
+scenario('C2 values the browser refuses: accent only, or nothing', async () => {
+  const p = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), unsupported: ['#181818', '#101010'] });
+  await p.serve();
+  await playStation(p, 'item-live');
+  const h = p.header();
+  check(h.classList.contains('jellywave-colors-accent') && !h.classList.contains('jellywave-colors-full'), 'C2 without a background the card falls back to the accent style');
+  check(jwVar(h, '--jw-surface') === '' && jwVar(h, '--jw-bg') === '' && jwVar(h, '--jw-accent') === '#ff0000', 'C2 a refused value is never set');
+
+  const q = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), unsupported: ['#ff0000'] });
+  await q.serve();
+  await playStation(q, 'item-live');
+  check(jwVar(q.header(), '--jw-accent') === '' && !q.header().classList.contains('jellywave-colors-full') && !q.header().classList.contains('jellywave-colors-accent') && !barColoured(q), 'C2 without an accent nothing applies');
+  check(q.shown(toggleOf(q)), 'C2 the toggle still shows');
+
+  const r = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), noCss: true });
+  await r.serve();
+  await playStation(r, 'item-live');
+  check(jwVar(r.header(), '--jw-accent') === '' && !barColoured(r), 'C2 a browser without CSS.supports gets nothing');
+});
+
+scenario('C2 a show change repaints; the admin turning it off clears it', async () => {
+  const model = colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } });
+  const p = await open({ model });
+  await p.serve();
+  await playStation(p, 'item-live');
+  model.themes.live = DAY;
+  await p.advance(5000);
+  await p.serve();
+  check(jwVar(p.header(), '--jw-accent') === '#0000ff' && jwVar(p.bar, '--jw-accent') === '#0000ff', 'C2 the next tick takes the new show\'s theme');
+  delete model.themes.live;
+  await p.advance(5000);
+  await p.serve();
+  check(jwVar(p.header(), '--jw-accent') === '' && !barColoured(p) && !p.shown(toggleOf(p)), 'C2 no theme in the feed: cleared and the toggle hidden');
+});
+
+scenario('C2 stop, a station without a theme and a plain stream clear the bar', async () => {
+  const model = colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } });
+  model.stations.push({ Id: 'plain', Name: 'Plain FM', Kind: 'Stream', ItemId: 'item-plain', ImageTag: 'tp' });
+  const p = await open({ model });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(barColoured(p), 'C2 coloured while the themed station plays');
+  await p.stop();
+  check(!barColoured(p) && p.headers().length === 0, 'C2 a stop clears the bar');
+  await playStation(p, 'item-live');
+  await playStation(p, 'item-two');
+  check(!barColoured(p) && jwVar(p.header(), '--jw-accent') === '', 'C2 a station without a theme: nothing');
+  await playStation(p, 'item-live');
+  await playStation(p, 'item-plain');
+  check(!barColoured(p) && !toggleOf(p), 'C2 a plain stream: no colours, no toggle');
+});
+
+scenario('C2 off the tile\'s page the bar still follows the playing station', async () => {
+  const p = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), noView: true });
+  await p.serve();
+  await playStation(p, 'item-live');
+  await p.advance(5000);
+  await p.serve();
+  check(p.headers().length === 0, 'C2 no header off the page');
+  check(barColoured(p) && jwVar(p.bar, '--jw-accent') === '#ff0000', 'C2 the bar stripe from the playing station\'s feed');
+});
+
+scenario('C2 the choice is per user: another user starts from their own record', async () => {
+  const model = colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } });
+  const p = await open({ model });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(barColoured(p), 'C2 user A: on');
+  p.user = 'user-b';
+  await p.advance(5000);
+  await p.serve();
+  check(!barColoured(p) && jwVar(p.header() , '--jw-accent') === '', 'C2 user B: off (not A\'s choice)');
+  check(prefRequests(p).some(r => r.url === 'DisplayPreferences/jellywave?userId=user-b&client=jellywave'), 'C2 user B\'s own record is asked');
+});
+
+scenario('C2 a save that fails puts the toggle and the colours back', async () => {
+  const p = await open({ model: colorsModel() });
+  await p.serve();
+  await playStation(p, 'item-live');
+  toggleOf(p).click();
+  await settle();
+  check(toggleOf(p).disabled, 'C2 the toggle waits for the save');
+  await p.fail('DisplayPreferences/', 500);
+  check(toggleOf(p).getAttribute('aria-pressed') === 'false' && !toggleOf(p).disabled, 'C2 back to off');
+  check(jwVar(p.header(), '--jw-accent') === '' && !barColoured(p), 'C2 the colours go again');
+  check(p.warnings.some(w => w.includes('station colours')), 'C2 a warning names what failed');
+});
+
+scenario('C2 a preference that cannot be read counts as off and the toggle still works', async () => {
+  const p = await open({ model: colorsModel() });
+  await p.serve(r => r.url.startsWith('DisplayPreferences/'));
+  await p.play('item-live');
+  await p.serve(r => r.url.startsWith('DisplayPreferences/'));
+  check(toggleOf(p).disabled, 'C2 the toggle waits for the preference');
+  await p.fail('DisplayPreferences/', 500);
+  check(!toggleOf(p).disabled && toggleOf(p).getAttribute('aria-pressed') === 'false', 'C2 off after a failed read');
+  toggleOf(p).click();
+  await p.serve();
+  const post = prefRequests(p).find(r => r.method === 'POST');
+  check(!!post && post.data.Id === 'jellywave' && post.data.CustomPrefs.stationColors === 'true', 'C2 a save builds a record of its own');
+  check(jwVar(p.header(), '--jw-accent') === '#ff0000', 'C2 and paints');
+});
+
+scenario('C2 the request fields read on light and dark themes (ui.css)', async () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'Jellyfin.Plugin.Jellywave', 'Web', 'ui.css'), 'utf8');
+  const rule = (css.match(/\.jellywave-request input\{[^}]*\}/) || [''])[0];
+  check(rule !== '' && !rule.includes('rgba(0,0,0,.25)'), 'C2 the fields no longer use the dark box (' + rule + ')');
+  check(/background:rgba\(128,128,128,[0-9.]+\)/.test(rule) && rule.includes('color:inherit'), 'C2 a neutral translucent background and the theme\'s text colour');
+  check(css.includes('.jellywave-header.jellywave-colors-full') && css.includes('.jellywave-header.jellywave-colors-accent') && css.includes('body.jellywave-station-colors .nowPlayingBar'), 'C2 both card styles and the bar stripe are in ui.css');
+  check(!/:root|html\s*\{/.test(css), 'C2 ui.css sets nothing on the root');
 });
 
 (async () => {
