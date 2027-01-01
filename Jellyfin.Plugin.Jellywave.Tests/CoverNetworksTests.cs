@@ -4,8 +4,10 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Reflection;
 using Jellyfin.Plugin.Jellywave.Configuration;
 using Jellyfin.Plugin.Jellywave.Services;
+using MediaBrowser.Common.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -281,6 +283,22 @@ public class CoverNetworksTests
     }
 
     [Fact]
+    public void The_registered_guard_asks_jellyfins_network_manager()
+    {
+        var services = new ServiceCollection();
+        new PluginServiceRegistrator().RegisterServices(services, null!);
+        var asked = new List<string>();
+        var manager = DispatchProxy.Create<INetworkManager, NetworkManagerStub>();
+        ((NetworkManagerStub)(object)manager).Lan = a => { asked.Add(a.ToString()); return a.ToString() == "8.8.8.8"; };
+        services.AddSingleton(manager);
+
+        var guard = services.BuildServiceProvider().GetRequiredService<CoverAddressGuard>();
+
+        Assert.Equal(new[] { "8.8.4.4" }, Allowed(guard.Networks(), "8.8.8.8", "8.8.4.4"));
+        Assert.Contains("8.8.8.8", asked);
+    }
+
+    [Fact]
     public void The_new_lists_default_to_empty_and_round_trip()
     {
         var fresh = new PluginConfiguration();
@@ -307,4 +325,15 @@ public class CoverNetworksTests
     private static string Name(IPNetwork n) => n.BaseAddress + "/" + n.PrefixLength;
 
     private static string[] Names(IEnumerable<IPNetwork> networks) => networks.Select(Name).ToArray();
+
+    /// <summary>Jellyfin's network manager, answering only the LAN check.</summary>
+    public class NetworkManagerStub : DispatchProxy
+    {
+        public Func<IPAddress, bool> Lan { get; set; } = _ => false;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+            => targetMethod?.Name == nameof(INetworkManager.IsInLocalNetwork) && args?[0] is IPAddress address
+                ? Lan(address)
+                : throw new NotSupportedException(targetMethod?.Name);
+    }
 }
