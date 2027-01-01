@@ -6,7 +6,8 @@ is one item in the tile. Open the tile, pick a station, press play. Jellywave is
 plugin: the tile is its one channel.
 
 - **Plain streams** (any MP3, AAC or HLS radio stream) get a name, a logo and playback. On the
-  optional station page they also show the title the stream sends, when it sends one.
+  optional station page they also show the title the stream sends, when it sends one. A stream that
+  sends a picture link with each title can show it as the station's picture (off by default).
 - **[SUB/WAVE](https://github.com/perminder-klair/subwave) stations** get every feature: the current
   track, DJ and show on the item, a cover per track, and on the optional station page likes, lyrics,
   today's schedule and listener requests.
@@ -218,8 +219,8 @@ reader does not. Press Edit → Check → Use it → Check again → Apply to li
 
 **A logo or cover does not show.** The image must be one still JPEG, PNG, GIF or WebP, at most 4 MB and
 4096 px. Animated images are refused, because a small file can hold hundreds of frames for Jellyfin's
-image processor to decode. So is a JPEG with more than 100 scans. A refused cover shows the Jellywave
-logo. A refused logo reads "⚠ logo failed; retried within 30 min" in the status column.
+image processor to decode. So is a JPEG with more than 100 scans. A refused cover shows the station's
+logo instead: a plain stream's own, else the Jellywave logo. A refused logo reads "⚠ logo failed; retried within 30 min" in the status column.
 
 **An HLS station stalls.** Use the station's MP3 or AAC mount if it has one. ffmpeg opens every variant
 a master playlist lists, so dead or mixed variants can stall playback.
@@ -259,7 +260,7 @@ and its defaults suit most servers.
 | Show cover art that plain streams send | off | Some streams send a picture link (`StreamUrl`) with each title. While someone plays one, the server downloads it (same rules as a logo: no redirect, sniffed, at most 4 MB) and uses it as the station's image; the logo returns when the stream names none. Needs "Show what's playing". The station chooses the link, so the server only fetches it from public internet addresses, never from private addresses, the networks the server itself is on (its interfaces and, on Linux, its directly connected routes) or the networks Jellyfin's Dashboard → Networking → "LAN networks" lists, unless you allow them (next two rows). **Behind a proxy:** cover downloads do not use a proxy, so if your Jellyfin server reaches the internet only through one, covers will not load (everything else works as before). |
 | Never fetch covers from these networks | empty | One address or network per line (`203.0.113.7`, `203.0.113.0/24`, `2001:db8:1::/48`). Cover links to these are always refused, whatever else applies. Use it for networks of yours the server cannot see, such as your public IPv6 prefix when Jellyfin runs in a Docker bridge network, or your own public IPv4 address. |
 | Fetch covers from these networks anyway | empty | One address or network per line, no wider than /8. For a station on your own network that sends its own covers, such as an Icecast server at `192.168.1.50`. Opens only private addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7) and the networks the server is on or Jellyfin lists as LAN networks; loopback, link-local and cloud-metadata addresses stay refused. The list above wins. Allow single addresses where you can: a whole network you allow also holds the server's own address, so a stream could then make the server fetch an image from a service running on the server itself (this is what lets an Icecast on the same machine serve covers). **Station on the same machine as Jellyfin:** its cover links must use the machine's network address (`http://192.168.1.10:8000/cover.jpg`), with that address in this list; `localhost` and `127.0.0.1` are always refused, and in Docker `localhost` is the container anyway. Adding the station itself by `localhost` is fine: only the cover link the stream sends is checked. The page refuses to save a line it can't read, and names it. |
-| Update every (seconds) | 20 (5 to 300) | How often the server asks each SUB/WAVE station that someone needs |
+| Update every (seconds) | 20 (5 to 300) | How often the server asks each SUB/WAVE station that someone needs, and how often a played plain stream's picture follows its title |
 
 **"Now playing updates"** under Advanced says whether the updates run and how long the last one took:
 green up to half the update interval, yellow ("running slow") above half, red ("too slow") above the
