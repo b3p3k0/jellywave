@@ -36,11 +36,12 @@ public sealed class CoverAddressGuard
     /// Initializes a new instance of the <see cref="CoverAddressGuard"/> class.
     /// </summary>
     /// <param name="logger">The logger.</param>
-    /// <param name="networkManager">Jellyfin's network manager; without one (tests) no address is Jellyfin's LAN.</param>
-    public CoverAddressGuard(ILogger<CoverAddressGuard> logger, INetworkManager? networkManager = null)
+    /// <param name="networkManager">Jellyfin's network manager. Required: without it the cover client cannot be built,
+    /// so no cover is fetched, rather than the LAN check turning off unseen.</param>
+    public CoverAddressGuard(ILogger<CoverAddressGuard> logger, INetworkManager networkManager)
         : this(
             () => Plugin.Instance?.Configuration,
-            networkManager is null ? static _ => false : new Func<IPAddress, bool>(networkManager.IsInLocalNetwork),
+            (networkManager ?? throw new ArgumentNullException(nameof(networkManager))).IsInLocalNetwork,
             DetectedNetworks,
             logger)
     {

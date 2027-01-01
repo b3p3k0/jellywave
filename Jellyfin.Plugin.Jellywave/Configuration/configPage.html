@@ -958,7 +958,8 @@
                         for (var i = 0; i < groups.length; i++) {
                             var g = groups[i];
                             if (last && i === groups.length - 1 && g.indexOf('.') >= 0) {
-                                if (!isIPv4(g)) { return null; }
+                                // Inside an IPv6 address .NET refuses a leading zero (01.2.3.4); a plain IPv4 line may have one.
+                                if (!isIPv4(g) || !/^(0|[1-9]\d*)(\.(0|[1-9]\d*)){3}$/.test(g)) { return null; }
                                 var b = g.split('.').map(function (x) { return parseInt(x, 10); });
                                 out.push(b[0] * 256 + b[1], b[2] * 256 + b[3]);
                             } else if (/^[0-9A-Fa-f]{1,4}$/.test(g)) {
