@@ -1269,24 +1269,35 @@ opt-in on the panel (card C2).
 **Server (card C1).** `/api/state` already names the effective theme (`theme.active`), and the poller already fetches
 it with the feed for every station it asks (see "Asked only while someone listens"). After a state arrives,
 `FetchStationThemeAsync` asks `ThemeCache` for that id and stores the result beside the state
-(`NowPlayingState.UpdateStationTheme`, read through `NowPlayingSnapshot.Theme`); the Feed route copies it into
-`FeedResponse.Theme`. With the setting off, the poller stores none and never asks `/api/themes`. Turning it off reaches
-every station the poller asks at its next ask; an idle station's state, theme included, is cleared anyway (and
-everything is with "Show what's playing" off). The gate lives in the poller because the web controller never reads the
-configuration (card S-b). A failed state fetch keeps the theme stored before; a failing themes route costs a debug line.
+(`NowPlayingState.UpdateStationTheme`, read through `NowPlayingSnapshot.Theme`); the Feed route copies it into its own
+`FeedTheme` (`FeedResponse.Theme`), so both types are walked by the station-route IL rule. With the setting off, the
+poller stores none for every station it asks, before the state fetch, so a failing or empty state cannot keep a theme
+(RA R1), and it never asks `/api/themes`. A station not asked this poll keeps its theme until its next ask (at most one
+interval; a woken poll skips stations already asked); an idle station's state, theme included, is cleared anyway, and
+everything is with "Show what's playing" off. The gate lives in the poller because the web controller never reads the
+configuration (card S-b). With the setting on, a failed state fetch keeps the theme stored before, and a failing themes
+route costs a debug line. The themes fetch runs on the station's poll path after the state, so a hanging `/api/themes`
+can lengthen that station's fetch by up to the 8 s request budget, at most once a minute (RA N3). `state.theme` is read
+as an object, as SUB/WAVE has always sent it; another JSON shape there would fail the whole state fetch (RA N4).
 
 `ThemeCache` follows `ScheduleCache`: one copy per station id with its origin (a new base URL drops it), fetches one at a
-time per station, dropped for stations no longer listed. A copy is served for 10 minutes. An id the copy lacks (a theme
-the operator just added) asks again, at most once a minute. A failure keeps the same station's copy and is retried after
-a minute; without a copy a failure is not retried for a minute, or for 10 minutes when the station answers 404 (an
-older SUB/WAVE without the route). At most 64 themes are kept per station; the first of a repeated id wins.
+time per station, dropped for stations no longer listed. A copy is served for 10 minutes. It remembers every id the
+station listed (at most 256), the themes that passed the check (at most 64; the first of a repeated id wins) and the
+station's `stationDefault`. An id the station did not list (a theme the operator just added) asks again, at most once a
+minute; an id that fetch still does not find (a show pinned to a deleted theme: SUB/WAVE's `/state` keeps naming the pin)
+is not asked about again before the copy's lifetime ends. Either way the card paints the station's default meanwhile,
+as SUB/WAVE's own player does for a stale pin (`util/theme-provenance.ts`; RA S1). A listed theme the check refused
+gives no theme and costs no early fetch (RA S2). A failure keeps the same station's copy and is retried after a minute;
+without a copy a failure is not retried for a minute, or for 10 minutes when the station answers 404 (an older SUB/WAVE
+without the route). `/api/themes` is public in SUB/WAVE (no station password, `routes/public.ts`); a private station's
+refusal would count as a failure.
 
 **What reaches the page.** SUB/WAVE checks a theme colour only for `;{}<>` (`controller/src/theme-tokens.ts`), so
 `url(...)` and `var(...)` pass there. `StationColors.IsColor` passes a value only when every part is colour syntax: a hex
 colour of 3, 4, 6 or 8 digits, a number (optionally in `deg`, `grad`, `rad`, `turn` or `%`), a comma, a slash,
 parentheses, a space or a tab, or a word from a fixed list (the colour functions `rgb rgba hsl hsla hwb lab lch oklab
 oklch color color-mix`, the colour spaces and hue keywords, `none`, `transparent`, `currentcolor`, the CSS named
-colours); at most 100 characters. So no value can name a URL, a variable, an attribute or anything else the browser
+colours), with at least one hex colour, number or word; at most 100 characters. So no value can name a URL, a variable, an attribute or anything else the browser
 would fetch or read. Whether the browser understands the value is the page's own check (`CSS.supports`, card C2). Only
 six tokens are kept, under short names: `accent`, `bg`, `surface`, `ink`, `muted`, `line`; a theme without a passing
 accent is dropped. The id must follow SUB/WAVE's rule (`^[a-z0-9][a-z0-9-]{0,31}$`) and the mode is `light`, `dark`
@@ -1296,7 +1307,9 @@ or nothing. Every real value in the demo station's and SUB/WAVE's built-in theme
 Tests: `StationColorsTests` (real values pass; `url`, `var`, `env`, `attr`, gradients, quotes, backslashes,
 `!important`, `calc`, lengths and the rest refused), `ThemeCacheTests`, `StationColorsPollTests` (the real poll with the
 setting off and on, a show change, turning it off, state and themes failures, a URL change, the Feed route),
-`ConfigMigrationTests` (an older file) and the configuration page harness.
+`ConfigMigrationTests` (an older file) and the configuration page harness. The RA's review round added the off-while-
+the-state-fails cases, the stale pin, a refused listed theme, the absent mark's reset, and leak mutants on `StationTheme`
+and `FeedTheme` that the IL rule now catches.
 
 ## Station route authorization (card 13)
 

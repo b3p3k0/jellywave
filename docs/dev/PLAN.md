@@ -3736,12 +3736,33 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
     (card S-b). The poller resolves the theme right after a state arrives (`FetchStationThemeAsync`) and stores null
     while the setting is off.
   - The plan's "clear every stored theme when the setting goes off" was dropped. An idle station's state, theme
-    included, is already cleared in full (`StationIdle`), and all of it is with "Show what's playing" off, so a stored
-    theme survives only on a station the poller asks, and that ask clears it.
+    included, is already cleared in full (`StationIdle`), and all of it is with "Show what's playing" off. (The claim
+    that the next ask always clears it was false while the state fetch failed: RA R1 below.)
   - Theme values are read as JSON elements, so a non-string token drops that token, not the whole list.
   - A 404 from `/api/themes` (an older SUB/WAVE) waits a whole lifetime before the next ask.
-  - The allow list needed no new data type: the controller only passes the snapshot's theme through.
+  - The allow list needed no new data type because the controller only passed the snapshot's theme through; wrong,
+    see RA R2 below.
   - The checkbox sits in the "Live panel" section, beside the feature it changes.
+- **C1 RA review (separate agent): revise**, two Required, no Blocker. `IsColor` held against every bypass tried
+  (escapes, comments, Unicode look-alikes, control characters, all 65,536 UTF-16 code units); the cache matched its
+  comments. MI took:
+  - **R1.** Turning the setting off did not clear a theme while `/api/state` failed or answered `null` (both returned
+    before the theme step). Fix: with the setting off, the theme is cleared before the state fetch. Tests for both.
+  - **R2.** `StationTheme` reached the framework (through `FeedResponse`) without the IL walk: a getter leaking a
+    station URL passed. Fix: the plan's own design, a route-owned `FeedTheme` the controller copies into; both types
+    are listed and walked, and the same leak mutant on either now fails. `ThemeInfo` is not listed: the routes never
+    read it, and the allow list refuses unused entries.
+  - **S1.** A show pinned to a deleted theme: SUB/WAVE's `/state` keeps the pin, its player paints the station
+    default. Now the card paints `stationDefault` too, and an id a fetch confirmed absent costs no fetch a minute.
+  - **S2.** A listed theme the check refuses no longer looks new (the copy keeps the listed ids).
+  - **S3.** The request rate is stated as "about every 10 minutes, at most once a minute" (page, THREAT-MODEL).
+  - **N1.** `IsColor` needs at least one hex, number or word. **N2.** Deviations recorded here: `FeedTheme` (see
+    R2); `/api/themes` is public in SUB/WAVE (no station password), so a private station needs nothing special.
+    **N3, N4** documented in DESIGN (a hanging themes route; a `theme` field of another shape).
+  - Not taken: making `PluginCalls` follow the property types of listed data types (RA's optional wider change; it
+    predates C1). Left for HI as a possible follow-up.
+  - Round mutants: 13 (the RA's two leak getters, R1, S1, S2, the absent mark, N1, the copied dictionary), all killed;
+    one survivor (the absent mark's reset) got its own test.
 - **C1 mutant pass:** 27 mutants, all killed by a named test. Nine first failed the build, not a test (warnings as
   errors), and were reworded to compile. Two survivors became refused values (`#fffred`, `rgb(. 1 2)`), and an
   untested wire (the poller's `Retain`) got its own test.
