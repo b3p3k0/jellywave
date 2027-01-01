@@ -3329,6 +3329,16 @@ scenario('C2 values the browser refuses: accent only, or nothing', async () => {
   check(jwVar(q.header(), '--jw-accent') === '' && !q.header().classList.contains('jellywave-colors-full') && !q.header().classList.contains('jellywave-colors-accent') && !barColoured(q), 'C2 without an accent nothing applies');
   check(q.shown(toggleOf(q)), 'C2 the toggle still shows');
 
+  const ink = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), unsupported: ['#eeeeee'] });
+  await ink.serve();
+  await playStation(ink, 'item-live');
+  check(ink.header().classList.contains('jellywave-colors-accent') && jwVar(ink.header(), '--jw-ink') === '', 'C2 without a text colour the card takes the accent style');
+
+  const bg = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), unsupported: ['#101010'] });
+  await bg.serve();
+  await playStation(bg, 'item-live');
+  check(bg.header().classList.contains('jellywave-colors-full') && jwVar(bg.header(), '--jw-bg') === '#181818', 'C2 a refused background is replaced by the surface, never set');
+
   const r = await open({ model: colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } }), noCss: true });
   await r.serve();
   await playStation(r, 'item-live');
@@ -3358,13 +3368,31 @@ scenario('C2 stop, a station without a theme and a plain stream clear the bar', 
   await playStation(p, 'item-live');
   check(barColoured(p), 'C2 coloured while the themed station plays');
   await p.stop();
+  await p.advance(60);   // the page follows a playbackstop 50 ms later
   check(!barColoured(p) && p.headers().length === 0, 'C2 a stop clears the bar');
   await playStation(p, 'item-live');
-  await playStation(p, 'item-two');
+  check(barColoured(p), 'C2 coloured again');
+  await p.play('item-two');
+  await p.serve(r => r.url.startsWith('Jellywave/Feed'));   // the list is read again; the new station's feed stays pending
+  check(p.pending('Jellywave/Feed').length > 0, 'C2 (the new feed is still pending)');
+  check(!barColoured(p), 'C2 a switch drops the previous station\'s stripe at once');
+  await p.serve();
   check(!barColoured(p) && jwVar(p.header(), '--jw-accent') === '', 'C2 a station without a theme: nothing');
   await playStation(p, 'item-live');
   await playStation(p, 'item-plain');
   check(!barColoured(p) && !toggleOf(p), 'C2 a plain stream: no colours, no toggle');
+});
+
+scenario('C2 a station re-checked into a plain stream under the same id loses the stripe', async () => {
+  const model = colorsModel({ prefs: { 'user-a': { Id: 'jellywave', CustomPrefs: { stationColors: 'true' } } } });
+  const p = await open({ model });
+  await p.serve();
+  await playStation(p, 'item-live');
+  check(barColoured(p), 'C2 coloured as SUB/WAVE');
+  model.stations[0].Kind = 'Stream';
+  await p.advance(61000);
+  await p.serve();
+  check(!barColoured(p), 'C2 the same id as a plain stream: no stripe');
 });
 
 scenario('C2 off the tile\'s page the bar still follows the playing station', async () => {

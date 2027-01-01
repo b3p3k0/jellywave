@@ -145,6 +145,22 @@
     var APP_PLAYER_ID = 'exoplayer';   // ExoPlayerPlugin's id
     /* Our own Stop in the bar's right-hand group, for when jellyfin-web hides the centre group (see BAR_CSS). */
     var BAR_STOP_CLASS = 'jellywave-barstop';
+    /* Station colours (card C2): the station's effective theme, which the feed carries only while the admin has the
+       setting on, painted only for a user who opted in. The choice is the user's own Jellyfin display preferences record
+       (id and client 'jellywave', CustomPrefs.stationColors = 'true'), so it follows them to every device. The values
+       are custom properties on the header and the playing bar only, never on the document's root, each one only when
+       CSS.supports takes it as a colour: without an accent nothing is painted; without a background or text colour the
+       card takes the accent style (outline and tint) instead of the full one. */
+    var COLORS_PREF_ID = 'jellywave';
+    var COLORS_PREF_CLIENT = 'jellywave';
+    var COLORS_PREF_KEY = 'stationColors';
+    var COLORS_BODY_CLASS = 'jellywave-station-colors';
+    var COLORS_FULL_CLASS = 'jellywave-colors-full';
+    var COLORS_ACCENT_CLASS = 'jellywave-colors-accent';
+    var COLORS_VARS = ['--jw-accent', '--jw-accent-ink', '--jw-bg', '--jw-surface', '--jw-ink', '--jw-muted', '--jw-line'];
+    var INK_DARK = '#000';
+    var INK_LIGHT = '#fff';
+    var INK_LUMINANCE = 0.18;   // above it, dark text on the accent reads better than light (WCAG relative luminance)
     /* jellyfin-web 12.3's playing bar (14245.*.chunk.js and .css): the centre group holds previous, play/pause, Stop
        (wired to playbackManager.stop) and next; the right group a second play/pause. Its CSS hides the centre Stop at
        widths up to 80em and the whole centre group up to 56em, where the right play/pause is the bar's only control
@@ -187,7 +203,10 @@
         boundPlayer: null,
         tapPending: null,   // card A1: { id, at } of the last tile tap that started a play (see TAP_PENDING_MS)
         handoff: null,   // card A2: { player, at } after jellyfin-web handed playback to a video player that has not reported since
-        handoffTimer: null   // card A2: the timed clean-up for that handoff (HANDOFF_SWEEP_MS)
+        handoffTimer: null,   // card A2: the timed clean-up for that handoff (HANDOFF_SWEEP_MS)
+        // Card C2: the user's station colours choice (null until read), the record it came from, the read in flight and
+        // whether a save is in flight; all belong to the session key.
+        colorsOn: null, colorsPrefs: null, colorsPromise: null, colorsBusy: false
     };
     /* Live collections, so the DOM-change check is a length read instead of a document query. */
     var listContainers = document.getElementsByClassName('itemsContainer');
@@ -276,6 +295,11 @@
         state.relistedAt = 0;
         state.playing = freshPlaying();
         state.tapPending = null;
+        state.colorsOn = null;
+        state.colorsPrefs = null;
+        state.colorsPromise = null;
+        state.colorsBusy = false;
+        paintBar(null);
         forgetPage();
         return key !== null;
     }
@@ -641,6 +665,8 @@
         var body = document.body;
         if (!body) { return; }
         if (station) { body.classList.add(STATION_BODY_CLASS); ensureBarStop(); } else { body.classList.remove(STATION_BODY_CLASS); }
+        // Card C2: the stripe belongs to the SUB/WAVE station whose feed painted it; any other item clears it at once.
+        if (!station || isPlain(station) || station.Id !== state.playing.stationId) { paintBar(null); }
     }
 
     function ensureBarStop() {
@@ -716,6 +742,155 @@
         state.playing.feed = feed;
         refreshBar(feed);
         refreshCards(feed);
+        paintBar(feed);
+    }
+
+    // ---- Station colours (card C2)
+
+    function setClass(el, name, on) { if (on) { el.classList.add(name); } else { el.classList.remove(name); } }
+
+    function supportedColor(value) {
+        var css = window.CSS;
+        return typeof value === 'string' && value !== '' && !!css && typeof css.supports === 'function' && css.supports('color', value) === true;
+    }
+
+    /* Dark or light text for the accent: the browser resolves the colour on a detached 1×1 canvas (any syntax it
+       supports), and its relative luminance decides. Without a canvas, light text. */
+    var inkMemo = { color: null, ink: INK_LIGHT };
+    function inkOn(color) {
+        if (inkMemo.color === color) { return inkMemo.ink; }
+        var ink = INK_LIGHT;
+        try {
+            var canvas = document.createElement('canvas');
+            var ctx = canvas.getContext ? canvas.getContext('2d') : null;
+            if (ctx) {
+                canvas.width = 1;
+                canvas.height = 1;
+                ctx.fillStyle = '#000';
+                ctx.fillStyle = color;
+                ctx.fillRect(0, 0, 1, 1);
+                var d = ctx.getImageData(0, 0, 1, 1).data;
+                var lin = function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+                ink = 0.2126 * lin(d[0]) + 0.7152 * lin(d[1]) + 0.0722 * lin(d[2]) > INK_LUMINANCE ? INK_DARK : INK_LIGHT;
+            }
+        } catch (e) { /* no canvas here: light text */ }
+        inkMemo = { color: color, ink: ink };
+        return ink;
+    }
+
+    /* The variables for a feed's theme, or null (see COLORS_PREF_ID). */
+    function colorVars(theme) {
+        var t = theme && theme.Tokens;
+        if (!t || !supportedColor(t.accent)) { return null; }
+        var pick = function (k) { return supportedColor(t[k]) ? t[k] : null; };
+        var surface = pick('surface') || pick('bg');
+        var ink = pick('ink');
+        var vars = { '--jw-accent': t.accent, '--jw-accent-ink': inkOn(t.accent) };
+        var full = !!(surface && ink);
+        if (full) {
+            vars['--jw-surface'] = surface;
+            vars['--jw-bg'] = pick('bg') || surface;
+            vars['--jw-ink'] = ink;
+            vars['--jw-muted'] = pick('muted') || ink;
+            vars['--jw-line'] = pick('line') || t.accent;
+        }
+        return { vars: vars, full: full };
+    }
+
+    function paintVars(el, vars) {
+        COLORS_VARS.forEach(function (k) { if (vars && vars[k]) { el.style.setProperty(k, vars[k]); } else { el.style.removeProperty(k); } });
+    }
+
+    /* The SUB/WAVE header: its toggle shows while the feed carries a theme; its colours while the user has opted in. */
+    function paintHeader(h, f) {
+        var theme = f && f.Theme ? f.Theme : null;
+        var toggle = h.querySelector('.jellywave-colors-toggle');
+        if (toggle) {
+            toggle.style.display = theme ? '' : 'none';
+            toggle.setAttribute('aria-pressed', state.colorsOn === true ? 'true' : 'false');
+            toggle.disabled = state.colorsOn === null || state.colorsBusy;
+        }
+        if (theme) { loadColorsPref(); }
+        var c = theme && state.colorsOn === true ? colorVars(theme) : null;
+        paintVars(h, c && c.vars);
+        setClass(h, COLORS_FULL_CLASS, !!c && c.full);
+        setClass(h, COLORS_ACCENT_CLASS, !!c && !c.full);
+    }
+
+    /* The playing bar's stripe, from the playing SUB/WAVE station's feed; null clears it. */
+    function paintBar(feed) {
+        var theme = feed && feed.Theme ? feed.Theme : null;
+        if (theme) { loadColorsPref(); }
+        var c = theme && state.colorsOn === true ? colorVars(theme) : null;
+        var bar = document.querySelector('.nowPlayingBar');
+        if (bar) { paintVars(bar, c ? { '--jw-accent': c.vars['--jw-accent'] } : null); }
+        if (document.body) { setClass(document.body, COLORS_BODY_CLASS, !!c && !!bar); }
+    }
+
+    function repaintColors() {
+        if (state.header && !state.selectedPlain) { paintHeader(state.header, state.feed && state.feed.StationId === state.selected ? state.feed : null); }
+        var station = playingSubWave();
+        paintBar(station && state.playing.stationId === station.Id ? state.playing.feed : null);
+    }
+
+    /* The user's choice, read once per session when a feed first carries a theme; a failed read counts as off. */
+    function loadColorsPref() {
+        if (state.colorsOn !== null || state.colorsPromise) { return; }
+        var client = api();
+        if (!client || typeof client.getDisplayPreferences !== 'function') { state.colorsOn = false; return; }
+        var key = state.sessionKey;
+        var promise = Promise.resolve(client.getDisplayPreferences(COLORS_PREF_ID, client.getCurrentUserId(), COLORS_PREF_CLIENT));
+        state.colorsPromise = promise;
+        promise.then(function (prefs) {
+            if (key !== state.sessionKey || state.colorsPromise !== promise) { return; }
+            state.colorsPrefs = prefs || null;
+            state.colorsOn = !!(prefs && prefs.CustomPrefs && prefs.CustomPrefs[COLORS_PREF_KEY] === 'true');
+        }, function (err) {
+            if (key !== state.sessionKey || state.colorsPromise !== promise) { return; }
+            console.warn('[Jellywave] station colours: could not read the choice', err && err.status);
+            state.colorsPrefs = null;
+            state.colorsOn = false;
+        }).then(function () {
+            if (key !== state.sessionKey || state.colorsPromise !== promise) { return; }
+            state.colorsPromise = null;
+            repaintColors();
+        });
+    }
+
+    function copyPrefs(prefs) {
+        var out = {};
+        var custom = {};
+        var k;
+        for (k in prefs) { if (Object.prototype.hasOwnProperty.call(prefs, k)) { out[k] = prefs[k]; } }
+        var from = prefs.CustomPrefs || {};
+        for (k in from) { if (Object.prototype.hasOwnProperty.call(from, k)) { custom[k] = from[k]; } }
+        out.CustomPrefs = custom;
+        return out;
+    }
+
+    /* The toggle: paints at once, saves the user's record with only our key changed, and puts it back if the save fails. */
+    function toggleColors() {
+        var client = api();
+        if (state.colorsOn === null || state.colorsBusy || !client || typeof client.updateDisplayPreferences !== 'function') { return; }
+        var key = state.sessionKey;
+        var next = !state.colorsOn;
+        var prefs = copyPrefs(state.colorsPrefs || { Id: COLORS_PREF_ID, Client: COLORS_PREF_CLIENT, CustomPrefs: {} });
+        prefs.CustomPrefs[COLORS_PREF_KEY] = next ? 'true' : 'false';
+        state.colorsOn = next;
+        state.colorsBusy = true;
+        repaintColors();
+        Promise.resolve(client.updateDisplayPreferences(COLORS_PREF_ID, prefs, client.getCurrentUserId(), COLORS_PREF_CLIENT)).then(function () {
+            if (key !== state.sessionKey) { return; }
+            state.colorsPrefs = prefs;
+            state.colorsBusy = false;
+            repaintColors();
+        }, function (err) {
+            if (key !== state.sessionKey) { return; }
+            console.warn('[Jellywave] station colours: could not save the choice', err && err.status);
+            state.colorsOn = !next;
+            state.colorsBusy = false;
+            repaintColors();
+        });
     }
 
     /* The playing bar copies the item when playback starts and never re-reads it; repaint its thumbnail and text.
@@ -1084,6 +1259,7 @@
         var f = state.feed && state.feed.StationId === state.selected ? state.feed : null;
         if (!h) { return; }
         if (state.selectedPlain) { renderPlain(h); return; }
+        paintHeader(h, f);   // card C2
         var station = stationById(state.selected);
         var name = (f && f.StationName) || (station && station.Name) || '';
         var url = imageUrl(f, 600);
@@ -1302,6 +1478,7 @@
             '<div class="jellywave-meta"></div>' +
             '<div class="jellywave-actions">' +
             '<button is="emby-button" type="button" class="raised emby-button jellywave-stop"><span class="material-icons stop" aria-hidden="true"></span><span>Stop</span></button>' +
+            '<button type="button" class="jellywave-colors-toggle" title="Station colours" aria-label="Station colours" aria-pressed="false" style="display:none"><span class="material-icons" aria-hidden="true">palette</span></button>' +
             '</div><div class="jellywave-like-note" style="display:none"></div><div class="jellywave-status"></div></div>' +
             '<form class="jellywave-request">' +
             '<input type="text" class="jellywave-request-text" maxlength="280" placeholder="Request a song, or say hi to the DJ" autocomplete="off" />' +
@@ -1316,6 +1493,7 @@
             '<details class="jellywave-lyrics" style="display:none"><summary>Lyrics</summary><div class="jellywave-lyrics-body"></div></details>' +
             '</div>';   // closes .jellywave-panels; the header element itself is the container
         header.querySelector('.jellywave-like').addEventListener('click', sendLike);
+        header.querySelector('.jellywave-colors-toggle').addEventListener('click', toggleColors);
         header.querySelector('.jellywave-lyrics').addEventListener('toggle', function () { fetchLyrics(true); });
         header.querySelector('.jellywave-schedule').addEventListener('toggle', function () { fetchSchedule(); });
         // The header shows only while its station plays, so it has Stop and no Play; playbackstop then removes it.
