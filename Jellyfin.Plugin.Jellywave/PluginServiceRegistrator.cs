@@ -46,7 +46,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
                 client.DefaultRequestHeaders.UserAgent.Add(UserAgent());
                 client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue(UserAgentComment));
             })
-            .ConfigurePrimaryHttpMessageHandler(CreatePublicOnlyHandler);
+            .ConfigurePrimaryHttpMessageHandler(services => CreatePublicOnlyHandler(services.GetRequiredService<CoverAddressGuard>()));
+        serviceCollection.AddSingleton<CoverAddressGuard>();
         serviceCollection.AddSingleton<StationClient>();
         serviceCollection.AddSingleton<NowPlayingState>();
         serviceCollection.AddSingleton<LiveItemArtwork>();
@@ -94,18 +95,19 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
 
     /// <summary>
     /// Creates the handler for addresses a station chooses: the station handler's settings, no proxy, and
-    /// <see cref="PublicAddresses.ConnectAsync"/> as the connect callback. PublicAddressGuardTests checks it through the
-    /// real registration.
+    /// the guard singleton's <see cref="CoverAddressGuard.ConnectAsync"/> as the connect callback. PublicAddressGuardTests
+    /// and CoverNetworksTests check it through the real registration.
     /// </summary>
+    /// <param name="guard">The cover address guard.</param>
     /// <returns>The handler.</returns>
-    private static HttpMessageHandler CreatePublicOnlyHandler()
+    private static HttpMessageHandler CreatePublicOnlyHandler(CoverAddressGuard guard)
         => new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.All,
             MaxResponseDrainSize = 0,
             UseProxy = false,
-            ConnectCallback = PublicAddresses.ConnectAsync
+            ConnectCallback = guard.ConnectAsync
         };
 
     private static ProductInfoHeaderValue UserAgent()

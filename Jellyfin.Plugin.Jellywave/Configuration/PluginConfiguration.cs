@@ -72,6 +72,8 @@ public class PluginConfiguration : BasePluginConfiguration
         Stations = new Collection<StationDefinition>();
         PreviousChannelNames = new Collection<string>();
         CarriedChannelNames = new Collection<string>();
+        CoverBlockedNetworks = new Collection<string>();
+        CoverAllowedNetworks = new Collection<string>();
         SchemaVersion = 0;
     }
 
@@ -144,6 +146,21 @@ public class PluginConfiguration : BasePluginConfiguration
     /// <c>StreamUrl</c>. Off by default: the server then fetches an address the station chooses.
     /// </summary>
     public bool PlainCoverArtEnabled { get; set; }
+
+    /// <summary>
+    /// Gets or sets networks a plain stream's cover is never fetched from, one per entry (<c>address</c> or
+    /// <c>address/prefix</c>), on top of the built-in ranges and the networks the server detects (card B1). Block wins.
+    /// </summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = CollectionSetterJustification)]
+    public Collection<string> CoverBlockedNetworks { get; set; }
+
+    /// <summary>
+    /// Gets or sets networks a plain stream's cover may be fetched from anyway, one per entry, each at least /8: a network
+    /// the server detects, or a private range (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), such as a station on the
+    /// admin's own LAN. Loopback, link-local and the other built-in ranges stay refused (card B1).
+    /// </summary>
+    [SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = CollectionSetterJustification)]
+    public Collection<string> CoverAllowedNetworks { get; set; }
 
     /// <summary>
     /// Gets or sets the now-playing poll interval in seconds. Read through <see cref="EffectivePollSeconds"/>.
