@@ -658,21 +658,42 @@ stream's item shows that picture instead of its logo:
   waits for a later poll, and one without gets the logo path.
 - **The address guard.** The station, not the admin, chooses this address, so the download uses a second named client,
   `StationClient.PublicOnlyHttpClientName`, registered like the station client (no redirect, no drain, the same
-  User-Agent) plus `UseProxy = false` and `PublicAddresses.ConnectAsync` as its connect callback. The callback resolves
-  the host itself (an IP literal as is), keeps only public addresses (`PublicAddresses.IsPublic`) and connects to the
-  first of those that answers, so the address checked is the one connected to. It also refuses every network the
-  server's own interfaces are on (`PublicAddresses.LocalNetworks`: each address of an interface that is not down, with
-  its prefix), because on an IPv6 LAN every device, the router included, has a global address; when the interfaces cannot
-  be read, nothing is allowed. Not covered: the server's own public IPv4 address behind NAT (hairpin), other
-  publicly addressed subnets of the same site, and a LAN prefix the interface does not report: DHCPv6 setups often
-  give the server a /128 with the /64 only as a route (then the server's own address is refused, the router's is not),
-  and in a Docker bridge container the host's interfaces are not visible at all. Also refused: IPv4 0/8, 10/8, 100.64/10,
-  127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24 and
-  224/4 and up; IPv6 everything outside 2000::/3, plus Teredo 2001::/32 and documentation 2001:db8::/32. IPv4-mapped,
-  NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses are judged by their IPv4 address. A host with no public address
-  throws `HttpRequestException` (`PublicAddresses.RefusedMessage`) before a connection is opened, which the cover path
-  treats as a failed link. Logos, SUB/WAVE calls, title samples and the probe keep the unguarded client: their
-  addresses are the admin's.
+  User-Agent) plus `UseProxy = false` and the singleton `CoverAddressGuard.ConnectAsync` as its connect callback. On
+  each connect the guard builds a `CoverNetworks` (see below) and `PublicAddresses.ConnectAsync` resolves the host
+  itself (an IP literal as is), keeps the allowed addresses (`PublicAddresses.Allowed`) and connects to the first of
+  those that answers, so the address checked is the one connected to. A host with no allowed address throws
+  `HttpRequestException` (`PublicAddresses.RefusedMessage`) before a connection is opened, which the cover path treats
+  as a failed link. Logos, SUB/WAVE calls, title samples and the probe keep the unguarded client: their addresses are
+  the admin's, so a station on the admin's own LAN plays, shows its titles and its logo without any of this.
+  - **Fixed ranges** (`PublicAddresses.IsPublic`). IPv4 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12,
+    192.0.0/24, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24 and 224/4 and up; IPv6 everything
+    outside 2000::/3, plus Teredo 2001::/32 and documentation 2001:db8::/32. IPv4-mapped, NAT64 (64:ff9b::/96) and
+    6to4 (2002::/16) addresses are judged by their IPv4 address.
+  - **Detected networks** (`CoverAddressGuard.DetectedNetworks`), refused even when public, because on an IPv6 LAN
+    every device, the router included, has a global address: each address of an interface that is not down, with its
+    prefix (`PublicAddresses.LocalNetworks`; when the interfaces cannot be read, nothing is allowed), and, card B1, the
+    on-link routes Linux lists in `/proc/net/route` and `/proc/net/ipv6_route` (`PublicAddresses.OnLinkRoutes`: up,
+    no gateway, not a reject route). That catches the DHCPv6 case where the server has a /128 and the /64 is only a
+    route. A route shorter than /16 (IPv4) or /32 (IPv6) is ignored: a VPN client installs `0.0.0.0/1` and
+    `128.0.0.0/1` on its tunnel with no gateway (seen on the development workstation), and counting them would refuse
+    the internet. No route file (Windows, macOS) adds nothing; a Docker bridge container sees only its own bridge
+    network, so there the admin lists do the work.
+  - **Jellyfin's LAN networks** (card B1): an address Jellyfin's `INetworkManager.IsInLocalNetwork` calls local is
+    refused. In Jellyfin 12.4 that is loopback, or Dashboard → Networking → "LAN networks" minus its `!` exclusions;
+    with that field empty it falls back to the private ranges, which the fixed ranges refuse anyway.
+  - **Admin lists** (card B1, settings `CoverBlockedNetworks` and `CoverAllowedNetworks`, one network per entry,
+    `PublicAddresses.TryParseNetwork`: four-part decimal IPv4 or IPv6, optional digits-only prefix, host bits
+    cleared; a mapped address becomes its IPv4 network). An address in a blocked network is refused, whatever else
+    holds (block wins). An allowed network opens an address that is public but detected or Jellyfin's LAN, or one in
+    a private range (`PublicAddresses.IsOpenablePrivate`: 10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7), for a
+    station on the admin's own network that serves its own covers. Loopback, link-local (cloud metadata) and the other
+    fixed ranges stay refused whatever the list says, and so does the NAT64 or 6to4 form of a private address. An
+    IPv6 address that carries an IPv4 one is refused when that IPv4 address is blocked, detected or Jellyfin's LAN.
+    The configuration page refuses to save a line that is not a network, or an allow line wider than /8, and names
+    it; the server skips such a line (from a hand-edited file or another client) with one warning per line.
+  - **Not covered:** the server's own public IPv4 address behind NAT (a router that hairpins), and publicly addressed
+    subnets of the same site that are neither on an interface, nor an on-link route, nor in Jellyfin's LAN networks:
+    the block list is there for both.
 - **Proxies.** With a proxy the connect callback would see only the proxy's address, so the guarded client uses none.
   A server that reaches the internet only through a proxy gets no covers; nothing else changes. The README and the
   setting's text say so.

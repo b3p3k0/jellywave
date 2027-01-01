@@ -3601,4 +3601,19 @@ written for HI review; approval gates implementation. Follows "Outside contribut
 - **Git steps.** Commit this plan (`docs:`). After HI approval: tests (`test:`), fix (`fix:`/`feat:`), docs
   (`docs:`), each its own commit on this branch; a separate RA; push (HI approval); a PR into main that closes #15,
   text drafted for HI approval; HI merges.
-- **Open.** Implementation (DA); a separate RA; test host deploy and config page check (HI); push, PR and merge (HI).
+- **DA (2027-01-01).** Tests first (8681c01: the .NET tests did not compile, the config page harness failed 12),
+  then the fix (820dbfd): `CoverNetworks`, `CoverAddressGuard` (singleton connect callback, optional
+  `INetworkManager`), `PublicAddresses.OnLinkRoutes`, `TryParseNetwork`, `IsOpenablePrivate` and the block/allow
+  decision; the two settings; the config page lists, a read-only built-in list and the save check. The handler
+  factory's lookup of the guard joins `ServiceLocatorSourceTests`' known sites. No migration: the lists default to
+  empty and an older file simply lacks them. Mutant round (b4314b0, aca3267): 28 mutants, all killed (five first
+  failed to compile and were reworded; the gateway-without-flag mutant survived until fixture lines were added).
+  Headless Chromium on the real page found the lists rendered as tiny inline boxes (the `emby-textarea` trap the notes
+  box had); fixed with the same CSS (c9b2de8).
+- **Verification.** .NET build 0 warnings, 1551 tests passed; config page harness 670, station page harness 687.
+  Local Jellyfin 12.4 with a fake ICY stream on the Docker bridge (the cover on the bridge gateway's address, a fresh path per phase):
+  lists empty, stream read every 15 s, no cover request; allow the gateway's address (plus `nope` and `0.0.0.0/0`, each logged
+  once and skipped), cover fetched and set as the item image; block the bridge's /24 with the allow still there, no
+  cover request; block removed, the next cover fetched at once (no restart). Real page: a too-wide allow line refused
+  and named with the field focused; good lines saved and read back from the server.
+- **Open.** A separate RA; test host deploy and config page check (HI); push, PR and merge (HI).
