@@ -46,8 +46,8 @@
 .jellywave-now{margin:.5em 0 0;overflow-wrap:anywhere}
 .jellywave-now-label{opacity:.7}
 .jellywave-colors-toggle{background:none;border:1px solid rgba(128,128,128,.4);border-radius:1em;color:inherit;cursor:pointer;display:inline-flex;align-items:center;padding:.25em .55em;font:inherit;align-self:center}
-.jellywave-colors-toggle[aria-pressed="true"]{border-color:var(--jw-accent,currentColor)}
-.jellywave-colors-toggle:disabled{opacity:.5;cursor:default}
+.jellywave-colors-toggle[aria-pressed="true"]{border-color:var(--jw-accent,currentColor);background-color:var(--jw-accent,rgba(128,128,128,.35));color:var(--jw-accent-ink,inherit)}
+.jellywave-colors-toggle[aria-disabled="true"]{opacity:.5;cursor:default}
 body.jellywave-station-colors .nowPlayingBar::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background-color:var(--jw-accent);pointer-events:none;z-index:2}
 .jellywave-header.jellywave-colors-accent{position:relative;isolation:isolate;box-shadow:inset 0 0 0 1px var(--jw-accent)}
 .jellywave-header.jellywave-colors-accent::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;background-color:var(--jw-accent);opacity:.1;pointer-events:none;z-index:-1}

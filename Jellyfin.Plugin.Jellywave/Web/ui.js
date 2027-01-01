@@ -770,6 +770,7 @@
                 ctx.fillStyle = color;
                 ctx.fillRect(0, 0, 1, 1);
                 var d = ctx.getImageData(0, 0, 1, 1).data;
+                // WCAG 2.x relative luminance: sRGB channels to linear light, then the Rec. 709 weights.
                 var lin = function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
                 ink = 0.2126 * lin(d[0]) + 0.7152 * lin(d[1]) + 0.0722 * lin(d[2]) > INK_LUMINANCE ? INK_DARK : INK_LIGHT;
             }
@@ -804,24 +805,33 @@
     /* The SUB/WAVE header: its toggle shows while the feed carries a theme; its colours while the user has opted in. */
     function paintHeader(h, f) {
         var theme = f && f.Theme ? f.Theme : null;
+        var paintable = theme && colorsSupported() ? colorVars(theme) : null;
         var toggle = h.querySelector('.jellywave-colors-toggle');
         if (toggle) {
-            toggle.style.display = theme ? '' : 'none';
+            // No toggle where this device can paint nothing (RA S2); aria-disabled, not disabled, so a focused toggle
+            // keeps focus on TV and keyboard while the choice is read or saved (RA S3).
+            toggle.style.display = paintable ? '' : 'none';
             toggle.setAttribute('aria-pressed', state.colorsOn === true ? 'true' : 'false');
-            toggle.disabled = state.colorsOn === null || state.colorsBusy;
+            toggle.setAttribute('aria-disabled', state.colorsOn === null || state.colorsBusy ? 'true' : 'false');
         }
-        if (theme) { loadColorsPref(); }
-        var c = theme && state.colorsOn === true ? colorVars(theme) : null;
+        if (paintable) { loadColorsPref(); }
+        var c = state.colorsOn === true ? paintable : null;
         paintVars(h, c && c.vars);
         setClass(h, COLORS_FULL_CLASS, !!c && c.full);
         setClass(h, COLORS_ACCENT_CLASS, !!c && !c.full);
     }
 
+    function colorsSupported() {
+        var client = api();
+        return !!client && typeof client.getDisplayPreferences === 'function' && typeof client.updateDisplayPreferences === 'function';
+    }
+
     /* The playing bar's stripe, from the playing SUB/WAVE station's feed; null clears it. */
     function paintBar(feed) {
         var theme = feed && feed.Theme ? feed.Theme : null;
-        if (theme) { loadColorsPref(); }
-        var c = theme && state.colorsOn === true ? colorVars(theme) : null;
+        var paintable = theme && colorsSupported() ? colorVars(theme) : null;
+        if (paintable) { loadColorsPref(); }
+        var c = state.colorsOn === true ? paintable : null;
         var bar = document.querySelector('.nowPlayingBar');
         if (bar) { paintVars(bar, c ? { '--jw-accent': c.vars['--jw-accent'] } : null); }
         if (document.body) { setClass(document.body, COLORS_BODY_CLASS, !!c && !!bar); }
@@ -837,9 +847,10 @@
     function loadColorsPref() {
         if (state.colorsOn !== null || state.colorsPromise) { return; }
         var client = api();
-        if (!client || typeof client.getDisplayPreferences !== 'function') { state.colorsOn = false; return; }
+        if (!colorsSupported()) { return; }
         var key = state.sessionKey;
-        var promise = Promise.resolve(client.getDisplayPreferences(COLORS_PREF_ID, client.getCurrentUserId(), COLORS_PREF_CLIENT));
+        // A synchronous throw becomes a failed read (RA S1): render() paints the header first and must not stop here.
+        var promise = new Promise(function (resolve) { resolve(client.getDisplayPreferences(COLORS_PREF_ID, client.getCurrentUserId(), COLORS_PREF_CLIENT)); });
         state.colorsPromise = promise;
         promise.then(function (prefs) {
             if (key !== state.sessionKey || state.colorsPromise !== promise) { return; }
@@ -871,7 +882,7 @@
     /* The toggle: paints at once, saves the user's record with only our key changed, and puts it back if the save fails. */
     function toggleColors() {
         var client = api();
-        if (state.colorsOn === null || state.colorsBusy || !client || typeof client.updateDisplayPreferences !== 'function') { return; }
+        if (state.colorsOn === null || state.colorsBusy || !colorsSupported()) { return; }
         var key = state.sessionKey;
         var next = !state.colorsOn;
         var prefs = copyPrefs(state.colorsPrefs || { Id: COLORS_PREF_ID, Client: COLORS_PREF_CLIENT, CustomPrefs: {} });
@@ -879,7 +890,7 @@
         state.colorsOn = next;
         state.colorsBusy = true;
         repaintColors();
-        Promise.resolve(client.updateDisplayPreferences(COLORS_PREF_ID, prefs, client.getCurrentUserId(), COLORS_PREF_CLIENT)).then(function () {
+        new Promise(function (resolve) { resolve(client.updateDisplayPreferences(COLORS_PREF_ID, prefs, client.getCurrentUserId(), COLORS_PREF_CLIENT)); }).then(function () {
             if (key !== state.sessionKey) { return; }
             state.colorsPrefs = prefs;
             state.colorsBusy = false;
@@ -1478,7 +1489,7 @@
             '<div class="jellywave-meta"></div>' +
             '<div class="jellywave-actions">' +
             '<button is="emby-button" type="button" class="raised emby-button jellywave-stop"><span class="material-icons stop" aria-hidden="true"></span><span>Stop</span></button>' +
-            '<button type="button" class="jellywave-colors-toggle" title="Station colours" aria-label="Station colours" aria-pressed="false" style="display:none"><span class="material-icons" aria-hidden="true">palette</span></button>' +
+            '<button type="button" class="jellywave-colors-toggle" title="Station colours" aria-label="Station colours" aria-pressed="false" aria-disabled="true" style="display:none"><span class="material-icons" aria-hidden="true">palette</span></button>' +
             '</div><div class="jellywave-like-note" style="display:none"></div><div class="jellywave-status"></div></div>' +
             '<form class="jellywave-request">' +
             '<input type="text" class="jellywave-request-text" maxlength="280" placeholder="Request a song, or say hi to the DJ" autocomplete="off" />' +
