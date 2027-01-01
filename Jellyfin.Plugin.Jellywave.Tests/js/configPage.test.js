@@ -231,6 +231,21 @@ scenario('an allow line shorter than /8 stops the save; a block line of any leng
   check(p.env.saved !== null && p.env.saved.CoverBlockedNetworks.length === 2, 'networks: block lines shorter than /8 saved');
 });
 
+// RA S2: the same lines and lengths as CoverNetworksTests (the server's TryParseNetwork). The page saves a block line the
+// server can read, and an allow line the server can read that is /8 or narrower; nothing else.
+scenario('the page reads every shared network line as the server does', async () => {
+  const { lines } = JSON.parse(fs.readFileSync(path.join(__dirname, 'networkLines.json'), 'utf8'));
+  check(lines.length > 30, 'shared lines: loaded');
+  for (const [line, length] of lines) {
+    for (const [id, min] of [['CoverBlockedNetworks', 0], ['CoverAllowedNetworks', 8]]) {
+      const p = await open();
+      p.type(id, line);
+      await p.save();
+      check((p.env.saved !== null) === (length !== null && length >= min), 'shared lines: ' + id + ' "' + line + '" ' + (length === null ? 'refused' : length >= min ? 'saved' : 'refused, wider than /8'));
+    }
+  }
+});
+
 scenario('the built-in ranges are listed read-only next to the lists', async () => {
   const block = (html.match(/<[^>]*id="coverBuiltInRanges"[^>]*>([\s\S]*?)<\//) || [])[1] || '';
   ['127.0.0.0/8', '169.254.0.0/16', '10.0.0.0/8', '100.64.0.0/10', 'fe80::/10', 'fc00::/7', '::1'].forEach(r =>

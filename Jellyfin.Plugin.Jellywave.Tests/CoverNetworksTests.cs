@@ -4,10 +4,8 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Reflection;
 using Jellyfin.Plugin.Jellywave.Configuration;
 using Jellyfin.Plugin.Jellywave.Services;
-using MediaBrowser.Common.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -127,6 +125,40 @@ public class CoverNetworksTests
         var allowed = Allowed(networks, "8.8.8.8", "::ffff:8.8.8.9", "64:ff9b::808:80a", "2002:0808:080b::1", "8.8.4.4");
 
         Assert.Equal(new[] { "8.8.4.4" }, allowed);
+    }
+
+    [Fact]
+    public void A_nat64_or_6to4_address_reaching_a_detected_network_is_refused()
+    {
+        // RA R1: the carried IPv4 address is checked against the detected networks too, not only against the block list.
+        var detected = new[] { PublicAddresses.Network(IPAddress.Parse("8.8.8.0"), 24) };
+        var networks = new CoverNetworks(detected, _ => false, Array.Empty<IPNetwork>(), Array.Empty<IPNetwork>());
+
+        Assert.Equal(new[] { "64:ff9b::808:408" }, Allowed(networks, "64:ff9b::808:809", "2002:0808:080a::1", "64:ff9b::808:408"));
+    }
+
+    [Fact]
+    public void The_page_and_the_server_read_every_shared_network_line_alike()
+    {
+        // RA S2: the same lines run through the page's networkLength in configPage.test.js.
+        var root = new System.IO.DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !System.IO.File.Exists(System.IO.Path.Combine(root.FullName, "build.yaml")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var path = System.IO.Path.Combine(root.FullName, "Jellyfin.Plugin.Jellywave.Tests", "js", "networkLines.json");
+        using var doc = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(path));
+        var lines = doc.RootElement.GetProperty("lines").EnumerateArray().ToList();
+        Assert.NotEmpty(lines);
+        Assert.All(lines, entry =>
+        {
+            var line = entry[0].GetString();
+            int? expected = entry[1].ValueKind == System.Text.Json.JsonValueKind.Null ? null : entry[1].GetInt32();
+            int? actual = PublicAddresses.TryParseNetwork(line, out var network) ? network.PrefixLength : null;
+            Assert.True(expected == actual, line + ": expected " + (expected?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "not a network") + ", got " + (actual?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "not a network"));
+        });
     }
 
     [Fact]
@@ -260,7 +292,7 @@ public class CoverNetworksTests
             System.IO.File.ReadAllText(CoverAddressGuard.Ipv6RoutesFile));
         var detected = CoverAddressGuard.DetectedNetworks();
 
-        Assert.NotEmpty(routes);   // a build machine has at least one LAN or container network of /16 or longer
+        // A build machine without a LAN or container network of /16 or longer (docker --network none) has nothing to compare.
         Assert.All(routes, r => Assert.Contains(r, detected));
     }
 
@@ -269,7 +301,8 @@ public class CoverNetworksTests
     {
         var services = new ServiceCollection();
         new PluginServiceRegistrator().RegisterServices(services, null!);
-        var provider = services.BuildServiceProvider();   // no INetworkManager here: the guard works without it
+        services.AddSingleton(NetworkManagerStub.Create(_ => false));   // Jellyfin's host provides it
+        var provider = services.BuildServiceProvider();
         var guard = provider.GetRequiredService<CoverAddressGuard>();
 
         HttpMessageHandler handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(StationClient.PublicOnlyHttpClientName);
@@ -288,14 +321,22 @@ public class CoverNetworksTests
         var services = new ServiceCollection();
         new PluginServiceRegistrator().RegisterServices(services, null!);
         var asked = new List<string>();
-        var manager = DispatchProxy.Create<INetworkManager, NetworkManagerStub>();
-        ((NetworkManagerStub)(object)manager).Lan = a => { asked.Add(a.ToString()); return a.ToString() == "8.8.8.8"; };
-        services.AddSingleton(manager);
+        services.AddSingleton(NetworkManagerStub.Create(a => { asked.Add(a.ToString()); return a.ToString() == "8.8.8.8"; }));
 
         var guard = services.BuildServiceProvider().GetRequiredService<CoverAddressGuard>();
 
         Assert.Equal(new[] { "8.8.4.4" }, Allowed(guard.Networks(), "8.8.8.8", "8.8.4.4"));
         Assert.Contains("8.8.8.8", asked);
+    }
+
+    [Fact]
+    public void The_guard_cannot_be_resolved_without_jellyfins_network_manager()
+    {
+        // RA S3: no silent fallback; without it the cover client cannot be built, so no cover is fetched (fail closed).
+        var services = new ServiceCollection();
+        new PluginServiceRegistrator().RegisterServices(services, null!);
+
+        Assert.Throws<InvalidOperationException>(() => services.BuildServiceProvider().GetRequiredService<CoverAddressGuard>());
     }
 
     [Fact]
@@ -325,15 +366,4 @@ public class CoverNetworksTests
     private static string Name(IPNetwork n) => n.BaseAddress + "/" + n.PrefixLength;
 
     private static string[] Names(IEnumerable<IPNetwork> networks) => networks.Select(Name).ToArray();
-
-    /// <summary>Jellyfin's network manager, answering only the LAN check.</summary>
-    public class NetworkManagerStub : DispatchProxy
-    {
-        public Func<IPAddress, bool> Lan { get; set; } = _ => false;
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-            => targetMethod?.Name == nameof(INetworkManager.IsInLocalNetwork) && args?[0] is IPAddress address
-                ? Lan(address)
-                : throw new NotSupportedException(targetMethod?.Name);
-    }
 }
