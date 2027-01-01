@@ -3463,7 +3463,8 @@ Branch `android-tap-to-play` off main 04eeb79. Plan reviewed by HI in session be
   picture plays and the card shows on the same page; a re-tap and a tap during start-up change nothing; another
   station switches; the name plays; ⋮ and Back as before; long press selects without playing; landscape; Stop.
 - **HI decision.** The List view keeps the details page (no follow-up card).
-- **Accepted 2026-12-31 (MI, after the separate RA's accept and HI's device pass).** Open: push, PR and merge (HI).
+- **Accepted 2026-12-31 (MI, after the separate RA's accept and HI's device pass).** Merged by HI as PR #17 (squash
+  2be1d3c).
 
 ## Card A2: play again after a video in the Android app's own player (2026-12-31)
 
@@ -3538,8 +3539,8 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
 - **HI device check of build `050d9242…` (2026-12-31), tablet and phone: all 5 steps pass.** Back as soon as the
   video appeared, no tap: the bar went about 5 s after Play; the station plays afterwards; a 1-minute video plays
   normally, no bar on return.
-- **Accepted 2026-12-31 (MI, after the separate RA's checks and HI's device pass).** Open: PR and merge (HI); the
-  optional #8900 comment (HI).
+- **Accepted 2026-12-31 (MI, after the separate RA's checks and HI's device pass).** Merged by HI as PR #18 (squash
+  3090495). Open: the optional #8900 comment (HI, deferred).
 
 ## Card B1: cover address guard, more of the LAN and admin networks (issue #15, 2027-01-01)
 
@@ -3635,5 +3636,5 @@ written for HI review; approval gates implementation. Follows "Outside contribut
   whether loopback blocks a self-hoster's service on the same machine: only for stream-named cover links (the station
   address and logo are the admin's and may be `localhost`); the machine's network address plus an allow line works.
   The page, README and DESIGN now say so.
-- **Accepted 2027-01-01 (MI, after the separate RA's review round and HI's config page check).** Open: push, PR and
-  merge (HI); then issue #14.
+- **Accepted 2027-01-01 (MI, after the separate RA's review round and HI's config page check).** Merged by HI as PR #19
+  (squash 748e0e9), which closed #15. Issue #14 parked by HI (plan on the local branch `feed-covers`).
