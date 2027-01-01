@@ -3802,6 +3802,11 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
   style in full.
 - **C2 accepted 2027-01-01 (MI, after the separate RA's accept).** Open before the PR: a non-admin user's own
   preference save, checked live (HI decision), and HI's device check.
+- **Non-admin check (HI approved a throwaway user, 2027-01-01), local Jellyfin 12.4.** As a new non-admin user: their
+  own `DisplayPreferences/jellywave` read 200, save 204, read back `true`; the admin's record read 403, write 403, left
+  unchanged. The real page as that user (headless): the saved choice painted the stub station's full card and stripe;
+  the toggle turned both off and saved `false`; no console error. The user was then removed and the dev server's plugin
+  configuration, branding CSS and stations restored and read back.
 - **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
   - A mutant pass on the check, the cache and the page gates.
   - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
