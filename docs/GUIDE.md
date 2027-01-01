@@ -329,8 +329,8 @@ the show's theme while it is on air, else the station's, as the station's own pl
   the accent colour. Everything else keeps Jellyfin's colours. When the show changes, the colours follow within one
   update.
 - **Older TVs and browsers.** A colour the browser can't show is skipped. Without the background or text colour the
-  header keeps Jellyfin's colours and takes only an accent outline. Where the browser can show none of it, the palette
-  button doesn't appear.
+  header keeps Jellyfin's text and background colours, with an accent outline, a light accent tint and accent touches
+  on the buttons, the cover and the heart. Where the browser can show none of it, the palette button doesn't appear.
 - **Custom CSS and Jellyfin themes** keep working: the colours go on the header and the bar's line only, under their
   own names (`--jw-accent` and so on). To restyle them, target `.jellywave-header.jellywave-colors-full` (or
   `.jellywave-colors-accent`) and `body.jellywave-station-colors .nowPlayingBar::after`.

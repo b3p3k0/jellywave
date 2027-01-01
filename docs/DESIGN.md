@@ -1312,7 +1312,8 @@ for its 3 px stripe (`::after`); nothing is set on the document's root. Each val
 `CSS.supports('color', value)` takes it (older TV WebViews lack `oklch` and `color-mix`, and an unsupported value
 inside `var()` would break the property rather than fall back); without `CSS.supports` nothing is painted. No accent:
 nothing. No usable surface (the background stands in) or text colour: the accent style (`jellywave-colors-accent`: a
-1 px accent outline and a 10 % accent tint behind the content, text in Jellyfin's colours). Otherwise the full card
+1 px accent outline, a 10 % accent tint behind the content, accent rings on the cover and the buttons, the accent on the
+heart, the panel markers and the schedule's current row; text in Jellyfin's colours). Otherwise the full card
 (`jellywave-colors-full`: surface background, theme text, line outline, accent buttons; muted falls back to the text
 colour, line to the accent). The buttons' text colour (`--jw-accent-ink`) is black or white by the accent's WCAG
 relative luminance (above 0.18: black), which the browser resolves on a detached 1×1 canvas, so any colour syntax it

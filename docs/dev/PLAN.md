@@ -3793,6 +3793,15 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
   double press, themed A to B, admin off off the page, admin-off users); N1, N2, N4 (docs). N3 (a cheap clear on every
   tick) left as is. Tests eaf3c30 (11 failing), fix 235f411; 17 round mutants, all killed. Build `f108a137…` re-run on
   five looks: 13 of 13 loads pass.
+- **C2 emulator check** (AVD `TabS6Lite_api35`, Jellyfin Android 2.7.3, build `f108a137…`): the stub station's card
+  painted at once from the choice saved in the desktop browser (so it follows the user), the stripe on the bar; the
+  toggle turned it off, and it stayed off after a force-close. WebView console: no Jellywave warning (one `e is not
+  defined` from a `blob:` script, not Jellywave's: the page makes blob URLs for portrait images only).
+- **C2 RA re-check: accept**, no Blocker, Required or Suggested; every round-1 survivor killed by the RA's own
+  mutants; 9 harmless survivors (equivalent or double-covered). Nit N-a taken: GUIDE and DESIGN describe the accent
+  style in full.
+- **C2 accepted 2027-01-01 (MI, after the separate RA's accept).** Open before the PR: a non-admin user's own
+  preference save, checked live (HI decision), and HI's device check.
 - **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
   - A mutant pass on the check, the cache and the page gates.
   - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
