@@ -3947,4 +3947,10 @@ approval gates implementation.
 - **HI decisions on the review's S2 and S3 (2027-01-01).** S2: the images stay as committed (HI: a few hundred KB is
   small); S3: the strip is wrapped in `<h1 align="center">`, so the README keeps a top heading for screen readers (its
   name is the alt text); GitHub's rule under it is fine (HI, from a dark/light mockup).
+- **D1 RA re-check: accept**, no Blocker or Required; every round finding confirmed against jellyfin-web and the server
+  at v12.4; the heading renders as `<h1>` with the alt text; 51 links resolve. Nits taken: the refresh runs on the
+  Plugins page's `/Packages` call (cached 15 minutes by jellyfin-web), a manual install gets an `imagePath` at its first
+  refresh when its version is listed, the paragraph rewrapped.
+- **D1 accepted 2027-01-01 (MI, after the separate RA's accept).** Open: HI's steps (the GitHub About line, the social
+  preview upload), the push and the PR, then the raw banner URL check on `main`.
 
