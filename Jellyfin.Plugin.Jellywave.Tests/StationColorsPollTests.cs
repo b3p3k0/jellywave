@@ -91,6 +91,25 @@ public class StationColorsPollTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("null")]
+    public async Task Turning_it_off_clears_the_theme_even_while_the_state_fetch_fails_or_answers_nothing(string? state)
+    {
+        // RA R1: the state failure and the JSON null returned before the theme step, so the theme stayed.
+        var s = new Server();
+        s.Config.StationColorsEnabled = true;
+        await s.PollAsync();
+        Assert.NotNull(s.Snapshot().Theme);
+
+        s.Config.StationColorsEnabled = false;
+        s.Http.StateBody = state;   // null: 502
+        await s.PollAsync();
+
+        Assert.NotNull(s.Snapshot().Feed);
+        Assert.Null(s.Snapshot().Theme);
+    }
+
+    [Theory]
     [InlineData("{}")]
     [InlineData("{\"theme\":null}")]
     [InlineData("{\"theme\":{\"active\":\"\"}}")]
@@ -208,9 +227,11 @@ public class StationColorsPollTests
         var two = WebRoute.Value<FeedResponse>(await h.RunAsync(nameof(JellywaveWebController.Feed), "two"));
 
         Assert.NotNull(live.Theme);
+        Assert.IsType<FeedTheme>(live.Theme);   // RA R2: the route's own answer type, walked by the IL rule
         Assert.Equal("night", live.Theme.Id);
         Assert.Equal("dark", live.Theme.Mode);
         Assert.Equal("#eeeeee", live.Theme.Tokens["ink"]);
+        Assert.NotSame(theme.Tokens, live.Theme.Tokens);
         Assert.Null(two.Theme);
     }
 

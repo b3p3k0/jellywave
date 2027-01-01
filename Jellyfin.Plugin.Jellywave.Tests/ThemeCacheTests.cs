@@ -219,6 +219,59 @@ public class ThemeCacheTests
 
         Assert.Null(await h.Cache.GetAsync("a", new Uri(StationA + "/"), "night", None));
         Assert.Null(await h.Cache.GetAsync("a", new Uri(StationA + "/"), "night", None));
+        h.Clock.Now += ThemeCache.EarlyRefetchDelay * 2;
+        Assert.Null(await h.Cache.GetAsync("a", new Uri(StationA + "/"), "night", None));
+        Assert.Equal(1, h.Station.Count("station-a.example/api/themes"));   // the fetch found no such theme: asked again after the lifetime
+    }
+
+    [Fact]
+    public async Task A_pin_to_a_theme_the_station_no_longer_lists_paints_the_station_default_and_is_not_asked_about_every_minute()
+    {
+        // RA S1: SUB/WAVE's /state keeps a show's pin to a deleted theme; its player then paints the station default.
+        var h = new Harness();
+        h.Station.StationDefault["station-a.example"] = "day";
+
+        var theme = await h.Cache.GetAsync("a", new Uri(StationA + "/"), "deleted", None);
+        Assert.Equal("day", theme!.Id);
+        Assert.Equal(1, h.Station.Count("station-a.example/api/themes"));
+
+        h.Clock.Now += ThemeCache.EarlyRefetchDelay * 3;
+        Assert.Equal("day", (await h.Cache.GetAsync("a", new Uri(StationA + "/"), "deleted", None))!.Id);
+        Assert.Equal(1, h.Station.Count("station-a.example/api/themes"));   // confirmed absent by the fetch: no early refetch
+
+        h.Clock.Now = h.Clock.Now - (ThemeCache.EarlyRefetchDelay * 3) + ThemeCache.Lifetime;
+        await h.Cache.GetAsync("a", new Uri(StationA + "/"), "deleted", None);
+        Assert.Equal(2, h.Station.Count("station-a.example/api/themes"));
+    }
+
+    [Fact]
+    public async Task A_theme_added_after_the_copy_shows_the_default_until_the_early_refetch_finds_it()
+    {
+        var h = new Harness();
+        h.Station.StationDefault["station-a.example"] = "day";
+        await h.Cache.GetAsync("a", new Uri(StationA + "/"), "night", None);
+
+        h.Station.Extra["station-a.example"] = "added";
+        Assert.Equal("day", (await h.Cache.GetAsync("a", new Uri(StationA + "/"), "added", None))!.Id);
+        Assert.Equal(1, h.Station.Count("station-a.example/api/themes"));
+
+        h.Clock.Now += ThemeCache.EarlyRefetchDelay;
+        Assert.Equal("added", (await h.Cache.GetAsync("a", new Uri(StationA + "/"), "added", None))!.Id);
+        Assert.Equal(2, h.Station.Count("station-a.example/api/themes"));
+    }
+
+    [Fact]
+    public async Task A_listed_theme_the_check_refuses_gives_none_and_no_early_refetch()
+    {
+        // RA S2: a refused theme is listed, not new, so it must not cost a fetch a minute.
+        var h = new Harness();
+        h.Station.Body["station-a.example"] = "{\"stationDefault\":\"day\",\"themes\":[" +
+            "{\"id\":\"refused\",\"mode\":\"dark\",\"tokens\":{\"--accent\":\"var(--x)\"}}," +
+            "{\"id\":\"day\",\"mode\":\"light\",\"tokens\":{\"--accent\":\"#0000ff\"}}]}";
+
+        Assert.Null(await h.Cache.GetAsync("a", new Uri(StationA + "/"), "refused", None));
+        h.Clock.Now += ThemeCache.EarlyRefetchDelay * 2;
+        Assert.Null(await h.Cache.GetAsync("a", new Uri(StationA + "/"), "refused", None));
         Assert.Equal(1, h.Station.Count("station-a.example/api/themes"));
     }
 
@@ -243,6 +296,8 @@ public class ThemeCacheTests
         public Dictionary<string, string> Extra { get; } = new();
 
         public Dictionary<string, string> Body { get; } = new();
+
+        public Dictionary<string, string> StationDefault { get; } = new();
 
         public List<string> Seen { get; } = new();
 
@@ -283,7 +338,8 @@ public class ThemeCacheTests
                 themes.Add("{\"id\":\"" + extra + "\",\"mode\":\"dark\",\"tokens\":{\"--accent\":\"#123456\"}}");
             }
 
-            var json = Body.GetValueOrDefault(host) ?? "{\"active\":\"night\",\"themes\":[" + string.Join(',', themes) + "]}";
+            var stationDefault = StationDefault.TryGetValue(host, out var d) ? "\"stationDefault\":\"" + d + "\"," : string.Empty;
+            var json = Body.GetValueOrDefault(host) ?? "{\"active\":\"night\"," + stationDefault + "\"themes\":[" + string.Join(',', themes) + "]}";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
         }
     }
