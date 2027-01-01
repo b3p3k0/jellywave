@@ -317,6 +317,27 @@ Limits:
 - Anything that pauses the player stops the station: on Android, losing audio focus even briefly (a call, a
   navigation prompt, a voice assistant); a SyncPlay group pause; pausing a device you control from the web client.
 
+### Station colours
+
+SUB/WAVE stations have themes: the station has one, and a show can have its own. The header can take those colours:
+the show's theme while it is on air, else the station's, as the station's own player shows it.
+
+- **Two switches.** The admin turns on "Let the live panel take a SUB/WAVE station's colours" (plugin page → Live
+  panel; off by default). Then each user taps the palette button on the header to turn it on for themselves. It stays
+  off until they do, and the choice is saved with their account, so it follows them to other devices.
+- **What changes.** The header takes the theme's background, text and accent, and the playing bar gets a thin line in
+  the accent colour. Everything else keeps Jellyfin's colours. When the show changes, the colours follow within one
+  update.
+- **Older TVs and browsers.** A colour the browser can't show is skipped. Without the background or text colour the
+  header keeps Jellyfin's colours and takes only an accent outline. Where the browser can show none of it, the palette
+  button doesn't appear.
+- **Custom CSS and Jellyfin themes** keep working: the colours go on the header and the bar's line only, under their
+  own names (`--jw-accent` and so on). To restyle them, target `.jellywave-header.jellywave-colors-full` (or
+  `.jellywave-colors-accent`) and `body.jellywave-station-colors .nowPlayingBar::after`.
+- **What the server asks.** While the setting is on, the server asks each SUB/WAVE station it already follows for its
+  themes: about every 10 minutes, at most once a minute. Anything that isn't a plain colour (a link, a variable) is
+  dropped before it reaches a browser.
+
 ### Requests
 
 - **Everyone on the server shares the station's limits.** The server sends every request, so the station sees

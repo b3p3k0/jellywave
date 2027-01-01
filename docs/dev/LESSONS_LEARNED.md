@@ -655,3 +655,24 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - The agent shell can sit inside HI's desktop session. `xvfb-run` does not hide a Chromium window on Wayland: it
   opened on HI's desktop, signed in to the dev server, twice. Check `WAYLAND_DISPLAY` before starting anything with
   a window, and run it headless or with `env -u WAYLAND_DISPLAY`.
+
+## Station colours, cards C1 and C2 (2027-01-01)
+
+- **Build two looks before choosing one.** A 20-minute CSS-only spike (styles injected by headless Chromium, no server
+  work) gave HI a side-by-side sheet; HI picked the full card from it, and the spike caught two CSS traps before any
+  code existed (a tint layer over the text, a theme forcing button backgrounds).
+- **Third-party CSS checks are not safety checks.** SUB/WAVE's theme check guards only against breaking out of a
+  declaration, so `url(...)` passes. A value that reaches another origin's page needs our own allow list of syntax.
+- **"The next ask clears it" needs every path.** The DA dropped a planned sweep on the claim that each ask clears the
+  stored theme; the RA showed the failing-state path returned first. Check the early returns before dropping a safety
+  net.
+- **The IL walk follows what the scanned code touches, not what the framework serializes.** A Services type handed
+  through a route answer escaped the allow list until a route-owned copy type made the controller touch it.
+- **`if (false)` mutants prove nothing.** With warnings as errors, a constant condition fails the build, not a test;
+  word mutants so they compile (`value.Length < 0`).
+- **A mutant that survives may be dead code.** The switch clear in `repaintPlaying` survived because `markBar` already
+  did the job; it was removed rather than kept untestable. One that survives may also be guarding a real case: the
+  `isPlain` check covered a station re-checked under the same id, so it got a test instead.
+- **Measure with an element the page's CSS cannot animate.** `*{transition:all 1s}` also applied to the matrix's
+  colour probe; `transition:none` on the probe fixed the false alarm.
+

@@ -1292,6 +1292,52 @@ without a copy a failure is not retried for a minute, or for 10 minutes when the
 without the route). `/api/themes` is public in SUB/WAVE (no station password, `routes/public.ts`); a private station's
 refusal would count as a failure.
 
+**Page (card C2).** The SUB/WAVE header's actions carry a palette toggle (`jellywave-colors-toggle`, "Station
+colours", `aria-pressed`, filled with the accent while on). It shows only while the header's feed carries a `Theme`
+(never while the admin setting is off) and this browser can paint it (see below) through an ApiClient that has the two
+preference calls; a button that changes nothing on this device would read as broken (RA S2; the choice still applies
+on the user's other devices). The user's choice is their own Jellyfin display preferences record, id and client
+`jellywave` (`ApiClient.getDisplayPreferences` / `updateDisplayPreferences`, jellyfin-apiclient 1.11.0: `GET`/`POST
+/DisplayPreferences/jellywave?userId=&client=`), `CustomPrefs.stationColors = 'true'`; jellyfin-web's own records
+(`usersettings`, client `emby`) are never touched. It is read once per session key, when a feed first carries a theme
+this browser can paint, so a user who never sees one costs no request; a failed read (a transient one included) counts
+as off for the session. Both calls start inside `new Promise`, so a throwing ApiClient is a failed read or save, never a
+broken card or a stuck toggle (RA S1). The toggle is `aria-disabled` (not `disabled`, which would drop keyboard and TV
+focus, RA S3) until the read answers and while a save is in flight; a save copies the record it read and changes only
+that key (after a failed read, a record of its own), paints at once, and puts the choice back with a warning if the save
+fails. Replies are dropped after a session change. Opted in, the header gets custom properties (`--jw-accent`,
+`--jw-accent-ink`, `--jw-surface`, `--jw-bg`, `--jw-ink`, `--jw-muted`, `--jw-line`) through `style.setProperty` on
+the header element itself, and the playing bar gets `--jw-accent` on `.nowPlayingBar` plus `body.jellywave-station-colors`
+for its 3 px stripe (`::after`); nothing is set on the document's root. Each value is set only when
+`CSS.supports('color', value)` takes it (older TV WebViews lack `oklch` and `color-mix`, and an unsupported value
+inside `var()` would break the property rather than fall back); without `CSS.supports` nothing is painted. No accent:
+nothing. No usable surface (the background stands in) or text colour: the accent style (`jellywave-colors-accent`: a
+1 px accent outline and a 10 % accent tint behind the content, text in Jellyfin's colours). Otherwise the full card
+(`jellywave-colors-full`: surface background, theme text, line outline, accent buttons; muted falls back to the text
+colour, line to the accent). The buttons' text colour (`--jw-accent-ink`) is black or white by the accent's WCAG
+relative luminance (above 0.18: black), which the browser resolves on a detached 1×1 canvas, so any colour syntax it
+supports works; no canvas, white. The full card sets the Stop and Send fill and text as a pair with `!important`,
+scoped to `.jellywave-header.jellywave-colors-full`: Ultrachromic forces `.emby-button.raised`'s background, which left
+grey buttons with the accent's ink colour (S0). The stripe follows the playing SUB/WAVE station's feed (the same path
+as the bar repaint, so also off the tile's page) and is cleared by `markBar` whenever the current item is not the
+station that painted it: a stop, another item, a plain stream, a switch to another station at once (not when the next
+feed arrives; the mutant pass found that), and a station re-checked into a plain stream under the same id. A session
+change drops the choice and clears the stripe. The request fields use a neutral grey tint (`rgba(128,128,128,.12)`)
+and border instead of the dark box (`rgba(0,0,0,.25)`), which read muddy on Jellyfin Light (HI decision).
+
+Checked in a browser (headless Chromium on local Jellyfin 12.4, a stub SUB/WAVE with switchable themes and the demo
+station): Jellyfin Dark, Light, Apple TV, Blue Radiance, Purple Haze and WMC; ElegantFin and Ultrachromic as server
+custom CSS; a user custom CSS restyling buttons; and three hostile snippets (the bar forced white, `button{color:red
+!important}`, `*{transition:all 1s}`), at desktop and phone width, off then on. Every load: no console error, nothing
+on the root, with the header's computed background and text equal to the theme's surface and ink and the stripe in the
+accent while on, and no class, variable or stripe while off. The admin's and the user's custom CSS can still restyle
+the card (`.jellywave-header.jellywave-colors-full`, `.jellywave-colors-accent`, `body.jellywave-station-colors
+.nowPlayingBar::after`); `button{color:red!important}` turns the palette icon red, which is the admin's own rule.
+
+Harness (`stationPage.test.js`, "C2" and "C2r"): the fakes add `style.setProperty`/`removeProperty`/`getPropertyValue`,
+`CSS.supports` (with refused values, or none), a 2D canvas that resolves hex colours, the two DisplayPreferences calls
+and a `Theme` in the feed model.
+
 **What reaches the page.** SUB/WAVE checks a theme colour only for `;{}<>` (`controller/src/theme-tokens.ts`), so
 `url(...)` and `var(...)` pass there. `StationColors.IsColor` passes a value only when every part is colour syntax: a hex
 colour of 3, 4, 6 or 8 digits, a number (optionally in `deg`, `grad`, `rad`, `turn` or `%`), a comma, a slash,

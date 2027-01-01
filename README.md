@@ -7,7 +7,7 @@ press play.
 ![Jellyfin's web client with the SUB/WAVE demo playing: the station page with the current track, DJ, request box, recently played tracks, today's schedule and lyrics, the stations below, and the playing bar with Stop](docs/images/station-page.png)
 
 - **SUB/WAVE stations** show the current track, its cover, the DJ and the show. The optional station page adds
-  likes, lyrics, today's schedule and song requests.
+  likes, lyrics, today's schedule, song requests and, if you like, [the station's own colours](docs/GUIDE.md#station-colours).
 - **MP3, AAC and HLS streams** get a name, a logo and playback. The station page also shows the title the stream
   sends, and its cover when the stream sends one (opt-in).
 

@@ -3774,6 +3774,25 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
 - **C1 verification:** .NET build 0 warnings, 1654 tests passed; config page harness 757, station page harness 687,
   release test 79, manifest only "ok". The config page harness prints one "status failed" trace; main prints it too
   (pre-existing).
+- **C2 DA (2027-01-01).** Tests first (1ba9062: 19 checks failing), then the request field fix (43c3b0b, HI decision)
+  and the page (15b7ac4). DA choices: the preference is read only when a feed carries a theme (admin-off users cost no
+  request); the stripe clears in `markBar` whenever the current item is not the station that painted it (the page
+  mutant pass found a switch kept the old stripe until the next feed); the full card sets the button fill and text as a
+  pair with `!important` (S0, Ultrachromic). Page mutant pass: 29 mutants, all killed after three new checks.
+- **C2 verification.** Build `72a99350…` on local Jellyfin 12.4 with a stub SUB/WAVE on the Docker bridge (switchable
+  active theme, a hostile theme, an endless MP3): off asks nothing; on serves the effective theme with one
+  `/api/themes`; a show change is served from the copy; the hostile theme's `url()` and `var()` are dropped and nothing
+  ever asked for the beacon; a deleted pin paints the station default; off clears it at the next poll; no server
+  warnings. Browser matrix: 12 looks × 2 stations (light demo, dark stub) and phone width for three, off then on through
+  the real toggle: 30 of 30 loads pass (the transition snippet's first run misread its own probe; fixed in the script).
+- **C2 RA review (separate agent): accept**, no Blocker or Required; 38 RA mutants and 10 RA scenarios. MI took:
+  S1 (a throwing ApiClient call: `new Promise` around both calls); S2 (no toggle where nothing can be painted or the
+  preference calls are missing; MI's UX call, HI may reverse it); S3 (`aria-disabled` instead of `disabled`, and the
+  pressed toggle filled with the accent); S4 (a fake canvas: the ink colour is now checked); S5 and the RA's sketches
+  (a saved opt-out, accent/full transitions, the three fallbacks, late read and failed save after a user switch, a
+  double press, themed A to B, admin off off the page, admin-off users); N1, N2, N4 (docs). N3 (a cheap clear on every
+  tick) left as is. Tests eaf3c30 (11 failing), fix 235f411; 17 round mutants, all killed. Build `f108a137…` re-run on
+  five looks: 13 of 13 loads pass.
 - **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
   - A mutant pass on the check, the cache and the page gates.
   - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
