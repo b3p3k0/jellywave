@@ -3812,6 +3812,9 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
   the cream card with red buttons and the bar line, kept after a reload. Galaxy Tab S6 Lite and Pixel 9, Jellyfin
   Android 2.7.3: the choice followed the account, turned off and on, held after a force-close. Jellyfin Light: the
   request fields readable. The admin switch off removed the toggle and the colours.
+- **Merged by HI as PR #23 (squash 994ffc3, 2027-01-01).** Open afterwards: the `build.yaml` changelog line for the
+  release; the hidden toggle on devices that cannot paint (MI's call, HI may reverse); the RA's optional IL follow-up
+  (`PluginCalls` following property types of listed data types, predates C1). The test host runs build `f108a137…`.
 - **Verification.** Build (0 warnings) and tests, both node harnesses, the release and manifest checks.
   - A mutant pass on the check, the cache and the page gates.
   - Live on local Jellyfin: a stub SUB/WAVE with switchable themes (a show change repaints within a poll; a `url(...)`
