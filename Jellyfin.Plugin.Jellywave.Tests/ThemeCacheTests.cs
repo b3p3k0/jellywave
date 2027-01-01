@@ -245,6 +245,20 @@ public class ThemeCacheTests
     }
 
     [Fact]
+    public async Task An_id_found_absent_is_asked_about_again_early_once_a_later_fetch_forgot_it()
+    {
+        var h = new Harness();
+        await h.Cache.GetAsync("a", new Uri(StationA + "/"), "later", None);   // fetch 1: absent
+        h.Clock.Now += ThemeCache.Lifetime;
+        await h.Cache.GetAsync("a", new Uri(StationA + "/"), "night", None);   // fetch 2: a new copy, nothing confirmed absent
+        h.Station.Extra["station-a.example"] = "later";
+
+        h.Clock.Now += ThemeCache.EarlyRefetchDelay;
+        Assert.Equal("later", (await h.Cache.GetAsync("a", new Uri(StationA + "/"), "later", None))!.Id);
+        Assert.Equal(3, h.Station.Count("station-a.example/api/themes"));
+    }
+
+    [Fact]
     public async Task A_theme_added_after_the_copy_shows_the_default_until_the_early_refetch_finds_it()
     {
         var h = new Harness();

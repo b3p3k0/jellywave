@@ -11,14 +11,19 @@ namespace Jellyfin.Plugin.Jellywave.Services;
 /// Each SUB/WAVE station's themes (<c>GET /api/themes</c>) for station colours (card C1), checked through
 /// <see cref="StationColors"/> when fetched, so only themes the page may paint are kept. Modelled on
 /// <see cref="ScheduleCache"/>: one copy per station id, kept with its station origin, so a new base URL never serves the
-/// old station's themes; fetches serialized per station; a failure keeps the same station's copy. A theme id the copy
-/// lacks (a theme the operator just added) asks the station again, at most once per <see cref="EarlyRefetchDelay"/>.
+/// old station's themes; fetches serialized per station; a failure keeps the same station's copy. A theme id the station
+/// did not list (a theme the operator just added) asks the station again, at most once per
+/// <see cref="EarlyRefetchDelay"/>; an id a fetch has just confirmed absent (a show pinned to a deleted theme) is not asked
+/// about again before the lifetime ends, and paints the station's default, as SUB/WAVE's player does.
 /// Asked only by the poller, for a station it is asking anyway, and only with the setting on.
 /// </summary>
 public sealed class ThemeCache : IDisposable
 {
     /// <summary>The most themes kept per station; the rest of a longer list is ignored.</summary>
     public const int MaxThemes = 64;
+
+    /// <summary>The most theme ids remembered as listed per station (refused themes included).</summary>
+    public const int MaxListedIds = 256;
 
     /// <summary>How long a fetched copy is served before the station is asked again.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
@@ -108,16 +113,21 @@ public sealed class ThemeCache : IDisposable
                     return null;
                 }
             }
-            else if (now - entry.FetchedUtc < Lifetime && (entry.Themes.ContainsKey(themeId) || now - entry.AttemptUtc < EarlyRefetchDelay))
+            else if (now - entry.FetchedUtc < Lifetime && !WantsEarlyRefetch(entry, themeId, now))
             {
-                return entry.Themes.GetValueOrDefault(themeId);
+                return Pick(entry, themeId);
             }
 
             entry.AttemptUtc = now;
             try
             {
-                entry.Themes = Check(await _stationClient.GetThemesAsync(baseUrl, cancellationToken).ConfigureAwait(false));
+                Store(entry, await _stationClient.GetThemesAsync(baseUrl, cancellationToken).ConfigureAwait(false));
                 entry.FetchedUtc = now;
+                if (!entry.Listed.Contains(themeId) && entry.Absent.Count < MaxThemes)
+                {
+                    // Checked just now: a pin to a deleted theme is not asked about again before the lifetime ends.
+                    entry.Absent.Add(themeId);
+                }
             }
             catch (Exception) when (entry.Themes is not null)
             {
@@ -131,7 +141,7 @@ public sealed class ThemeCache : IDisposable
                 throw;
             }
 
-            return entry.Themes.GetValueOrDefault(themeId);
+            return Pick(entry, themeId);
         }
         finally
         {
@@ -181,25 +191,58 @@ public sealed class ThemeCache : IDisposable
         }
     }
 
-    /// <summary>The themes the page may paint, by id: the first of a repeated id, at most <see cref="MaxThemes"/>.</summary>
-    private static Dictionary<string, StationTheme> Check(ThemeList? list)
+    /// <summary>
+    /// Whether the copy should be fetched again before its lifetime: the id is not one the station listed (a theme added
+    /// since), no fetch since the copy found it absent, and the last fetch is at least <see cref="EarlyRefetchDelay"/> ago.
+    /// A listed theme the check refused is listed, so it costs no early fetch (RA S2).
+    /// </summary>
+    private static bool WantsEarlyRefetch(Entry entry, string themeId, DateTime now)
+        => !entry.Listed.Contains(themeId) && !entry.Absent.Contains(themeId) && now - entry.AttemptUtc >= EarlyRefetchDelay;
+
+    /// <summary>
+    /// The theme to paint for an id: the station's own theme when it lists the id (null when the check refused it);
+    /// otherwise the station's default, which SUB/WAVE's player paints for a show pinned to a deleted theme (RA S1).
+    /// </summary>
+    private static StationTheme? Pick(Entry entry, string themeId)
+    {
+        if (entry.Themes is null)
+        {
+            return null;
+        }
+
+        if (entry.Listed.Contains(themeId))
+        {
+            return entry.Themes.GetValueOrDefault(themeId);
+        }
+
+        return entry.DefaultId is null ? null : entry.Themes.GetValueOrDefault(entry.DefaultId);
+    }
+
+    /// <summary>
+    /// Replaces the copy: the themes the page may paint by id (the first of a repeated id, at most <see cref="MaxThemes"/>),
+    /// every id the station listed (at most <see cref="MaxListedIds"/>), its default, and no id confirmed absent yet.
+    /// </summary>
+    private static void Store(Entry entry, ThemeList? list)
     {
         var themes = new Dictionary<string, StationTheme>(StringComparer.Ordinal);
-        foreach (var entry in list?.Themes ?? [])
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in list?.Themes ?? [])
         {
-            if (themes.Count == MaxThemes)
+            if (listed.Count < MaxListedIds && StationColors.IsThemeId(item?.Id))
             {
-                break;
+                listed.Add(item!.Id!);
             }
 
-            var theme = StationColors.Resolve(entry);
-            if (theme is not null)
+            if (themes.Count < MaxThemes && StationColors.Resolve(item) is { } theme)
             {
                 themes.TryAdd(theme.Id, theme);
             }
         }
 
-        return themes;
+        entry.Themes = themes;
+        entry.Listed = listed;
+        entry.DefaultId = StationColors.IsThemeId(list?.StationDefault) ? list!.StationDefault : null;
+        entry.Absent.Clear();
     }
 
     /// <summary>Gets the station's fetch gate, made on first use.</summary>
@@ -225,6 +268,12 @@ public sealed class ThemeCache : IDisposable
         public string Origin { get; }
 
         public Dictionary<string, StationTheme>? Themes { get; set; }
+
+        public HashSet<string> Listed { get; set; } = new(StringComparer.Ordinal);
+
+        public HashSet<string> Absent { get; } = new(StringComparer.Ordinal);
+
+        public string? DefaultId { get; set; }
 
         public DateTime FetchedUtc { get; set; }
 

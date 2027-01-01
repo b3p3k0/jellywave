@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Jellyfin.Plugin.Jellywave.Services;
 
 namespace Jellyfin.Plugin.Jellywave.Api;
 
@@ -87,5 +86,5 @@ public sealed class FeedResponse
     /// Gets or sets the station's effective theme, checked, for station colours (card C1); null when the admin setting is
     /// off, the station has no theme the page may paint, or the poller has not asked for it yet.
     /// </summary>
-    public StationTheme? Theme { get; set; }
+    public FeedTheme? Theme { get; set; }
 }

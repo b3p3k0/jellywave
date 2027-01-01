@@ -28,6 +28,7 @@ internal static class StationRouteAllowList
         (typeof(StationsResponse), "the station list route's answer", []),
         (typeof(StationListEntry), "one row of the station list, built by StationList (its own rule limits what goes in)", []),
         (typeof(FeedResponse), "the feed route's answer", []),
+        (typeof(FeedTheme), "station colours (card C1): the feed's copy of the station's checked theme", []),
         (typeof(LikeOutcome), "the like routes' answer", []),
         (typeof(LyricsResponse), "the lyrics route's answer", []),
         (typeof(RequestOutcome), "the request routes' answer", []),
@@ -70,6 +71,7 @@ internal static class StationRouteAllowList
 
         // The poller's view of a station, looked up by the filter's station key.
         (typeof(NowPlayingSnapshot), "the poller's snapshot of one station's state", []),
+        (typeof(StationTheme), "the poller's checked theme of one station (card C1): id, mode and colour tokens, copied into FeedTheme", []),
         (typeof(TitleSnapshot), "the title sampler's copy of one plain stream's state, looked up by the filter's plain stream id (card L6)", []),
 
         // The title route's station (card L6): the plain-stream filter leaves the id alone, never a URL.

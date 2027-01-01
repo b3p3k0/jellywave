@@ -694,6 +694,13 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// </summary>
     private async Task FetchStationStateAsync(PluginConfiguration config, StationDefinition station, StationKey key, Uri baseUrl, CancellationToken cancellationToken)
     {
+        var colors = _themes is not null && config.StationColorsEnabled;
+        if (!colors)
+        {
+            // Before the state fetch, so a failing or empty state cannot keep a theme past the setting (RA R1).
+            _state.UpdateStationTheme(key, null);
+        }
+
         StationState? stationState;
         try
         {
@@ -711,19 +718,22 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         }
 
         _state.UpdateStationState(key, stationState);
-        await FetchStationThemeAsync(config, station, key, baseUrl, stationState, cancellationToken).ConfigureAwait(false);
+        if (colors)
+        {
+            await FetchStationThemeAsync(station, key, baseUrl, stationState, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
-    /// Station colours (card C1): with the setting on, stores the station's effective theme (<c>state.theme.active</c>,
-    /// the show's theme or else the station's), checked, for the station page; otherwise stores none, which is how
-    /// turning the setting off reaches every station the poller asks. The web controller never reads the configuration
-    /// (card S-b), so this is the only gate. A failing themes route keeps the theme stored before and costs a debug line.
+    /// Station colours (card C1), with the setting on: stores the station's effective theme (<c>state.theme.active</c>,
+    /// the show's theme or else the station's), checked, for the station page. With the setting off the caller stores
+    /// none before the state fetch, whatever the state does; the web controller never reads the configuration (card
+    /// S-b), so the poller is the only gate. A failing themes route keeps the theme stored before and costs a debug line.
     /// </summary>
-    private async Task FetchStationThemeAsync(PluginConfiguration config, StationDefinition station, StationKey key, Uri baseUrl, StationState stationState, CancellationToken cancellationToken)
+    private async Task FetchStationThemeAsync(StationDefinition station, StationKey key, Uri baseUrl, StationState stationState, CancellationToken cancellationToken)
     {
         var themeId = stationState.Theme?.Active?.Trim();
-        if (_themes is null || !config.StationColorsEnabled || !StationColors.IsThemeId(themeId))
+        if (_themes is null || !StationColors.IsThemeId(themeId))
         {
             _state.UpdateStationTheme(key, null);
             return;

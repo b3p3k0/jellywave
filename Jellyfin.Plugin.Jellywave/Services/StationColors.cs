@@ -74,6 +74,7 @@ public static class StationColors
         }
 
         var i = 0;
+        var parts = 0;   // hex colours, numbers and words: punctuation alone is no colour (RA N1)
         while (i < value.Length)
         {
             var c = value[i];
@@ -95,6 +96,7 @@ public static class StationColors
                 }
 
                 i = end;
+                parts++;
             }
             else if (char.IsAsciiDigit(c) || c == '.' || ((c is '+' or '-') && i + 1 < value.Length && (char.IsAsciiDigit(value[i + 1]) || value[i + 1] == '.')))
             {
@@ -102,6 +104,8 @@ public static class StationColors
                 {
                     return false;
                 }
+
+                parts++;
             }
             else if (char.IsAsciiLetter(c))
             {
@@ -117,6 +121,7 @@ public static class StationColors
                 }
 
                 i = end;
+                parts++;
             }
             else
             {
@@ -124,7 +129,7 @@ public static class StationColors
             }
         }
 
-        return true;
+        return parts > 0;
     }
 
     /// <summary>Whether an id follows SUB/WAVE's theme id rule: lowercase letters, digits and dashes, not leading with a dash, at most 32.</summary>

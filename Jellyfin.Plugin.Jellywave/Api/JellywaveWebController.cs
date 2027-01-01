@@ -157,7 +157,7 @@ public class JellywaveWebController : ControllerBase
             NextShowStartsAt = next?.StartsAt,
             Listeners = feed?.Listeners?.Current,
             FetchedUtc = feed is null ? null : heard.FetchedUtc,
-            Theme = heard.Theme
+            Theme = heard.Theme is null ? null : new FeedTheme { Id = heard.Theme.Id, Mode = heard.Theme.Mode, Tokens = new Dictionary<string, string>(heard.Theme.Tokens) }
         };
 
         var channel = CallerChannel();
