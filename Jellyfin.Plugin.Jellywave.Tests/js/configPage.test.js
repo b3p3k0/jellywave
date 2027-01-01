@@ -170,6 +170,73 @@ scenario('the plain stream cover setting is off unless saved on, and round-trips
   check(p.env.saved.PlainCoverArtEnabled === true, 'plain covers: saved');
 });
 
+// Card B1 (issue #15): the cover guard's admin networks, one per line. The page refuses a line that is not a network,
+// and an allow line shorter than /8, naming it; block lines may be any length.
+const withNetworks = (blocked, allowed) => Object.assign(baseConfig(), { CoverBlockedNetworks: blocked, CoverAllowedNetworks: allowed });
+
+scenario('the cover networks load one per line and save as lists', async () => {
+  const p = await open(withNetworks(['8.8.8.0/24'], ['192.168.1.50', 'fd00::/8']));
+  check(p.$('CoverBlockedNetworks').value === '8.8.8.0/24', 'networks: the block list shows one per line');
+  check(p.$('CoverAllowedNetworks').value === '192.168.1.50\nfd00::/8', 'networks: the allow list shows one per line');
+  p.type('CoverBlockedNetworks', '  10.0.0.0/8 \n\n2001:db8::/32\n0.0.0.0/0\r\n');
+  p.type('CoverAllowedNetworks', '192.168.1.50\n::ffff:10.0.0.1\n100.64.0.0/10');
+  await p.save();
+  check(JSON.stringify(p.env.saved.CoverBlockedNetworks) === JSON.stringify(['10.0.0.0/8', '2001:db8::/32', '0.0.0.0/0']), 'networks: block lines trimmed, blank lines dropped, any length');
+  check(JSON.stringify(p.env.saved.CoverAllowedNetworks) === JSON.stringify(['192.168.1.50', '::ffff:10.0.0.1', '100.64.0.0/10']), 'networks: allow lines saved');
+});
+
+scenario('without the cover network settings the fields are empty and save empty lists', async () => {
+  const p = await open();
+  check(p.$('CoverBlockedNetworks').value === '' && p.$('CoverAllowedNetworks').value === '', 'networks: empty without the settings');
+  await p.save();
+  check(Array.isArray(p.env.saved.CoverBlockedNetworks) && p.env.saved.CoverBlockedNetworks.length === 0, 'networks: an empty block list saved');
+  check(Array.isArray(p.env.saved.CoverAllowedNetworks) && p.env.saved.CoverAllowedNetworks.length === 0, 'networks: an empty allow list saved');
+});
+
+scenario('a line that is not a network stops the save and is named', async () => {
+  const bad = ['not-a-net', '10.0.0.0/33', '10.0.0', '10.0.0.256', '::/129', 'fe80::1%eth0', '1:2:3:4:5:6:7:8:9', '1::2::3',
+    '10.0.0.0/+8', '10.0.0.0/', '10.0.0.0/8/1', '12345::1', ':1:2:3:4:5:6:7', 'host.example'];
+  for (const line of bad) {
+    for (const id of ['CoverBlockedNetworks', 'CoverAllowedNetworks']) {
+      const p = await open();
+      p.type(id, '192.168.1.50\n' + line);
+      await p.save();
+      check(p.env.saved === null, 'networks: ' + id + ' "' + line + '" is not saved');
+      check(p.$('saveNote').textContent.includes('Not saved') && p.$('saveNote').textContent.includes('"' + line + '"'), 'networks: ' + id + ' "' + line + '" is named');
+      check(p.$('advancedSettings').open && p.env.focused === p.$(id), 'networks: ' + id + ' "' + line + '" fold opened, field focused');
+    }
+  }
+});
+
+scenario('good network lines of every form pass the page check', async () => {
+  const good = ['192.168.1.50', '10.0.0.0/8', '2001:db8::1', '::', '::1', '1:2:3:4:5:6:7:8', '1::', '::ffff:1.2.3.4', 'fd00::/8',
+    '2a00:1450:4001:80b::/64', '0.0.0.0/8', 'FD00::/8'];
+  const p = await open();
+  p.type('CoverAllowedNetworks', good.join('\n'));
+  await p.save();
+  check(p.env.saved !== null && JSON.stringify(p.env.saved.CoverAllowedNetworks) === JSON.stringify(good), 'networks: every good form saved');
+});
+
+scenario('an allow line shorter than /8 stops the save; a block line of any length does not', async () => {
+  for (const line of ['0.0.0.0/0', '::/0', '10.0.0.0/7', 'fc00::/7']) {
+    const p = await open();
+    p.type('CoverAllowedNetworks', line);
+    await p.save();
+    check(p.env.saved === null && p.$('saveNote').textContent.includes('"' + line + '"') && p.$('saveNote').textContent.includes('/8'), 'networks: allow "' + line + '" refused with the /8 floor');
+  }
+  const p = await open();
+  p.type('CoverBlockedNetworks', '0.0.0.0/0\n::/0');
+  await p.save();
+  check(p.env.saved !== null && p.env.saved.CoverBlockedNetworks.length === 2, 'networks: block lines shorter than /8 saved');
+});
+
+scenario('the built-in ranges are listed read-only next to the lists', async () => {
+  const block = (html.match(/<[^>]*id="coverBuiltInRanges"[^>]*>([\s\S]*?)<\//) || [])[1] || '';
+  ['127.0.0.0/8', '169.254.0.0/16', '10.0.0.0/8', '100.64.0.0/10', 'fe80::/10', 'fc00::/7', '::1'].forEach(r =>
+    check(block.includes(r), 'built-in ranges: lists ' + r));
+  check(!/<(input|textarea)[^>]*id="coverBuiltInRanges"/.test(html), 'built-in ranges: not an input');
+});
+
 scenario('reorder and remove', async () => {
   const p = await open();
   p.rowButton('↓', 0).click();
