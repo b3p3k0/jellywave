@@ -35,3 +35,5 @@ scripts/check-manifest.sh   # must print only "ok" lines
   plugin type they hand to the framework must be a listed data type (both walked for configuration sinks, card S-b).
 - No station-supplied or probe-supplied value reaches a request without the `StationUrls` rules (redirects, playlist entries, mounts).
 - Run both node page harnesses (`configPage.test.js`, `stationPage.test.js`) before every commit that touches the web pages.
+- User docs: `README.md` stays short (install, first play, the essentials); reference detail goes in `docs/GUIDE.md`,
+  build and manual install in `docs/BUILD.md`. Check every link and anchor after moving a section.

@@ -68,7 +68,7 @@ On a collision the resolution carries no entity, so every consumer fails closed:
 - One Warning per streak names both channels and the id; one Information line when it clears.
 
 Accepted: the id stays name-derived (Jellyfin's API), so a plugin installed later with the same name
-starts a collision. A generic name like "Live Radio" makes that likelier; the README asks for a unique
+starts a collision. A generic name like "Live Radio" makes that likelier; the user guide (`docs/GUIDE.md`) asks for a unique
 tile name.
 
 ### Rename bridge (card L1)
@@ -198,7 +198,7 @@ re-saves the old direct-play sources. The costs HI accepted:
 
 - One ffmpeg per listener, with its own connection to the station. Jellyfin re-encodes each listener's copy; for the
   web client that is AAC at 256 kbps in HLS segments (host log 2026-10-28: `-acodec libfdk_aac -ab 256000 -f hls`).
-  Nothing is throttled; the README gives the cost so a small server can plan. Jellyfin's own per-user limits are
+  Nothing is throttled; the README and the user guide give the cost so a small server can plan. Jellyfin's own per-user limits are
   named in the threat model ("One ffmpeg per listener").
 - A small re-encode loss, the HLS start delay, and the station sees the server's address, not the listener's.
 - A user whose admin turned off "Allow audio playback that requires transcoding" cannot play stations from a client:
@@ -692,9 +692,9 @@ stream's item shows that picture instead of its logo:
     station on the admin's own network that serves its own covers. Loopback, link-local (cloud metadata) and the other
     fixed ranges stay refused whatever the list says, and so does the NAT64 or 6to4 form of a private address. An
     allowed network that holds the server's own interface address opens that address too (HI, RA S1): it is what lets
-    an Icecast on the same machine serve covers, and the page and README advise single addresses. Loopback stays
+    an Icecast on the same machine serve covers, and the page and the user guide advise single addresses. Loopback stays
     closed even then (services bound to 127.0.0.1 are meant to be unreachable from the network), so a station on the
-    same machine must name its covers by the machine's network address; the page and README say so (HI, 2027-01-01). An
+    same machine must name its covers by the machine's network address; the page and the user guide say so (HI, 2027-01-01). An
     IPv6 address that carries an IPv4 one is refused when that IPv4 address is blocked, detected or Jellyfin's LAN.
     The configuration page refuses to save a line that is not a network, or an allow line wider than /8, and names
     it; the server skips such a line (from a hand-edited file or another client) with one warning per line. Both read
@@ -705,7 +705,7 @@ stream's item shows that picture instead of its logo:
     subnets of the same site that are neither on an interface, nor an on-link route, nor in Jellyfin's LAN networks:
     the block list is there for both.
 - **Proxies.** With a proxy the connect callback would see only the proxy's address, so the guarded client uses none.
-  A server that reaches the internet only through a proxy gets no covers; nothing else changes. The README and the
+  A server that reaches the internet only through a proxy gets no covers; nothing else changes. The user guide and the
   setting's text say so.
 - The cover follows the title by one poll interval (25 to 45 s with the defaults). When nobody plays the stream, its
   title entry, and with it the link, is dropped after three sample intervals and the logo comes back. What
