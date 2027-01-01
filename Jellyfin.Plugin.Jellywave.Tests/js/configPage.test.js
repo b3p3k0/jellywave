@@ -170,6 +170,19 @@ scenario('the plain stream cover setting is off unless saved on, and round-trips
   check(p.env.saved.PlainCoverArtEnabled === true, 'plain covers: saved');
 });
 
+// Station colours (card C1): the admin switch for SUB/WAVE theme colours on the live panel, off unless saved on.
+scenario('the station colours setting is off unless saved on, round-trips, and sits in the live panel section', async () => {
+  const p = await open();
+  check(!p.$('StationColorsEnabled').checked, 'station colours: unchecked without the setting');
+  p.$('StationColorsEnabled').checked = true;
+  await p.save();
+  check(p.env.saved.StationColorsEnabled === true, 'station colours: saved');
+  const panel = html.slice(html.indexOf('<h2 class="sectionTitle">Live panel</h2>'), html.indexOf('id="advancedSettings"'));
+  check(panel.includes('id="StationColorsEnabled"'), 'station colours: the checkbox is in the Live panel section');
+  const p2 = await open(Object.assign(baseConfig(), { StationColorsEnabled: true }));
+  check(p2.$('StationColorsEnabled').checked, 'station colours: checked when saved on');
+});
+
 // Card B1 (issue #15): the cover guard's admin networks, one per line. The page refuses a line that is not a network,
 // and an allow line shorter than /8, naming it; block lines may be any length.
 const withNetworks = (blocked, allowed) => Object.assign(baseConfig(), { CoverBlockedNetworks: blocked, CoverAllowedNetworks: allowed });
