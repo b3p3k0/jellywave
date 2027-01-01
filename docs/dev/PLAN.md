@@ -3763,6 +3763,11 @@ setting, a new station-supplied value reaching the DOM, two modules). Cosmetic, 
     predates C1). Left for HI as a possible follow-up.
   - Round mutants: 13 (the RA's two leak getters, R1, S1, S2, the absent mark, N1, the copied dictionary), all killed;
     one survivor (the absent mark's reset) got its own test.
+- **C1 RA re-check: accept**, no Blocker or Required; both fixes confirmed with the RA's own mutants (R1: three tests
+  fail without the early clear; R2: the leak getter on either type fails the IL test); `ThemeInfo` unlisted judged
+  acceptable (the routes never read it). Nits: N-b taken (the absent set has its own cap, `MaxAbsentIds`); N-a kept as
+  documented (a just-added theme shows the station default for up to a minute until the early refetch).
+- **C1 accepted 2027-01-01 (MI, after the separate RA's accept).** The HI check runs with C2, on the whole feature.
 - **C1 mutant pass:** 27 mutants, all killed by a named test. Nine first failed the build, not a test (warnings as
   errors), and were reworded to compile. Two survivors became refused values (`#fffred`, `rgb(. 1 2)`), and an
   untested wire (the poller's `Retain`) got its own test.

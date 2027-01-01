@@ -25,6 +25,9 @@ public sealed class ThemeCache : IDisposable
     /// <summary>The most theme ids remembered as listed per station (refused themes included).</summary>
     public const int MaxListedIds = 256;
 
+    /// <summary>The most theme ids remembered as confirmed absent per copy; past it an unknown id is asked about once a minute.</summary>
+    public const int MaxAbsentIds = 64;
+
     /// <summary>How long a fetched copy is served before the station is asked again.</summary>
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
 
@@ -123,7 +126,7 @@ public sealed class ThemeCache : IDisposable
             {
                 Store(entry, await _stationClient.GetThemesAsync(baseUrl, cancellationToken).ConfigureAwait(false));
                 entry.FetchedUtc = now;
-                if (!entry.Listed.Contains(themeId) && entry.Absent.Count < MaxThemes)
+                if (!entry.Listed.Contains(themeId) && entry.Absent.Count < MaxAbsentIds)
                 {
                     // Checked just now: a pin to a deleted theme is not asked about again before the lifetime ends.
                     entry.Absent.Add(themeId);
