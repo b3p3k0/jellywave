@@ -20,7 +20,7 @@ namespace Jellyfin.Plugin.Jellywave.Tests;
 public class CoverNetworksTests
 {
     // /proc/net/route: little-endian hex. A VPN's two half-internet routes, a LAN, a public LAN, a gateway route, a down
-    // route, a reject route, a /15 and a /16, a non-contiguous mask, the default route.
+    // route, a reject route, a /15 and a /16, a non-contiguous mask, the default route, a gateway without its flag.
     private const string Ipv4Routes =
         "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n"
         + "tun0\t00000000\t00000000\t0001\t0\t0\t0\t00000080\t0\t0\t0\n"
@@ -34,6 +34,7 @@ public class CoverNetworksTests
         + "eth0\t0000020D\t00000000\t0001\t0\t0\t100\t0000FFFF\t0\t0\t0\n"
         + "eth0\t0000000E\t00000000\t0001\t0\t0\t100\t00FF00FF\t0\t0\t0\n"
         + "eth0\t00000000\t0101A8C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n"
+        + "eth0\t0000000F\t0101A8C0\t0001\t0\t0\t100\t0000FFFF\t0\t0\t0\n"
         + "not a route\n";
 
     // /proc/net/ipv6_route: destination, length, source, length, next hop, metric, refcount, use, flags, interface.
@@ -47,6 +48,7 @@ public class CoverNetworksTests
         + "26064702000000000000000000000000 1f " + Zero + " 00 " + Zero + " 00000100 00000001 00000000 00000001     eth1\n"
         + "2a001450400100000000000000000000 30 " + Zero + " 00 fe800000000000000000000000000001 00000400 00000001 00000000 00000003     eth0\n"
         + "2a0014504001080c0000000000000000 40 " + Zero + " 00 " + Zero + " 00000100 00000001 00000000 00000000     eth0\n"
+        + "2a0014504001080d0000000000000000 40 " + Zero + " 00 fe800000000000000000000000000001 00000400 00000001 00000000 00000001     eth0\n"
         + "garbage\n";
 
     [Fact]
@@ -87,6 +89,7 @@ public class CoverNetworksTests
     [InlineData("2001:db8::/32", "2001:db8::/32")]
     [InlineData("fd12:3456::1", "fd12:3456::1/128")]
     [InlineData("::ffff:10.0.0.1", "10.0.0.1/32")]
+    [InlineData("::ffff:10.0.0.0/104", "10.0.0.0/8")]
     [InlineData("0.0.0.0/0", "0.0.0.0/0")]
     public void A_network_line_is_an_address_with_an_optional_prefix(string line, string expected)
     {
@@ -109,6 +112,8 @@ public class CoverNetworksTests
     [InlineData("10.0.0.0/+8")]
     [InlineData("10.0.0")]
     [InlineData("fe80::1%eth0")]
+    [InlineData("[::1]")]
+    [InlineData("::ffff:10.0.0.0/95")]
     public void A_line_that_is_not_a_network_is_refused(string? line)
         => Assert.False(PublicAddresses.TryParseNetwork(line, out _));
 
@@ -213,7 +218,7 @@ public class CoverNetworksTests
         var config = new PluginConfiguration
         {
             CoverBlockedNetworks = new Collection<string> { "8.8.8.0/24", "not a network", "0.0.0.0/1" },
-            CoverAllowedNetworks = new Collection<string> { "192.168.1.50", "0.0.0.0/0", "::/0", "10.0.0.0/7", "fd00::/8", "nope" }
+            CoverAllowedNetworks = new Collection<string> { "192.168.1.50", "0.0.0.0/0", "::/0", "10.0.0.0/7", "::ffff:10.0.0.0/100", "fd00::/8", "nope" }
         };
         var guard = new CoverAddressGuard(() => config, _ => false, Array.Empty<IPNetwork>, NullLogger<CoverAddressGuard>.Instance);
 
@@ -239,6 +244,23 @@ public class CoverNetworksTests
     [Fact]
     public void The_detected_networks_include_loopback()
         => Assert.Contains(CoverAddressGuard.DetectedNetworks(), n => n.Contains(IPAddress.Loopback));
+
+    [Fact]
+    public void On_linux_the_detected_networks_include_the_real_on_link_routes()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        var routes = PublicAddresses.OnLinkRoutes(
+            System.IO.File.ReadAllText(CoverAddressGuard.Ipv4RoutesFile),
+            System.IO.File.ReadAllText(CoverAddressGuard.Ipv6RoutesFile));
+        var detected = CoverAddressGuard.DetectedNetworks();
+
+        Assert.NotEmpty(routes);   // a build machine has at least one LAN or container network of /16 or longer
+        Assert.All(routes, r => Assert.Contains(r, detected));
+    }
 
     [Fact]
     public void The_registered_cover_handler_connects_through_the_guard_singleton()

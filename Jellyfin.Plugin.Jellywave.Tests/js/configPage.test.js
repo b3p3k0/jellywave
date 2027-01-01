@@ -195,7 +195,8 @@ scenario('without the cover network settings the fields are empty and save empty
 
 scenario('a line that is not a network stops the save and is named', async () => {
   const bad = ['not-a-net', '10.0.0.0/33', '10.0.0', '10.0.0.256', '::/129', 'fe80::1%eth0', '1:2:3:4:5:6:7:8:9', '1::2::3',
-    '10.0.0.0/+8', '10.0.0.0/', '10.0.0.0/8/1', '12345::1', ':1:2:3:4:5:6:7', 'host.example'];
+    '10.0.0.0/+8', '10.0.0.0/', '10.0.0.0/8/1', '12345::1', ':1:2:3:4:5:6:7', 'host.example', '1:2:3:4::5:6:7:8', '1.2.3.4::',
+    '::ffff:10.0.0.0/95'];
   for (const line of bad) {
     for (const id of ['CoverBlockedNetworks', 'CoverAllowedNetworks']) {
       const p = await open();
@@ -210,7 +211,7 @@ scenario('a line that is not a network stops the save and is named', async () =>
 
 scenario('good network lines of every form pass the page check', async () => {
   const good = ['192.168.1.50', '10.0.0.0/8', '2001:db8::1', '::', '::1', '1:2:3:4:5:6:7:8', '1::', '::ffff:1.2.3.4', 'fd00::/8',
-    '2a00:1450:4001:80b::/64', '0.0.0.0/8', 'FD00::/8'];
+    '2a00:1450:4001:80b::/64', '0.0.0.0/8', 'FD00::/8', '::ffff:10.0.0.0/104', '::1.2.3.4', '1:2:3:4:5:6:7::'];
   const p = await open();
   p.type('CoverAllowedNetworks', good.join('\n'));
   await p.save();
@@ -218,7 +219,7 @@ scenario('good network lines of every form pass the page check', async () => {
 });
 
 scenario('an allow line shorter than /8 stops the save; a block line of any length does not', async () => {
-  for (const line of ['0.0.0.0/0', '::/0', '10.0.0.0/7', 'fc00::/7']) {
+  for (const line of ['0.0.0.0/0', '::/0', '10.0.0.0/7', 'fc00::/7', '::ffff:10.0.0.0/100']) {
     const p = await open();
     p.type('CoverAllowedNetworks', line);
     await p.save();
