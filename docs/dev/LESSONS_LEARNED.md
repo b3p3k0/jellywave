@@ -629,3 +629,8 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   before (and its fix was already in the page).
 - Mutants that do not compile are not results. The analyzers (unreachable code, unused constants, trailing
   whitespace) rejected five; the runner printed nothing for them until the script reported build failures too.
+- (RA) Two parsers of one format drift unless one list of test lines feeds both. The page and the server each passed
+  their own cases, yet the page accepted `::ffff:010.1.1.1`, which .NET refuses: a saved line the server then skipped,
+  with only a log line to show for it. A shared JSON list run by both harnesses now pins them together.
+- (RA) An optional dependency on a security check is a silent off switch. The network manager was optional for the
+  tests' sake; requiring it moves the stub into the tests and makes a missing one fail closed.

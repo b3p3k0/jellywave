@@ -674,12 +674,15 @@ stream's item shows that picture instead of its logo:
     prefix (`PublicAddresses.LocalNetworks`; when the interfaces cannot be read, nothing is allowed), and, card B1, the
     on-link routes Linux lists in `/proc/net/route` and `/proc/net/ipv6_route` (`PublicAddresses.OnLinkRoutes`: up,
     no gateway, not a reject route). That catches the DHCPv6 case where the server has a /128 and the /64 is only a
-    route. A route shorter than /16 (IPv4) or /32 (IPv6) is ignored: a VPN client installs `0.0.0.0/1` and
+    route. `/proc/net/route` lists only the main routing table (routes a VPN keeps in its own table, as wg-quick and
+    Tailscale do, are not seen); `/proc/net/ipv6_route` lists every table. A route shorter than /16 (IPv4) or /32
+    (IPv6) is ignored: a VPN client installs `0.0.0.0/1` and
     `128.0.0.0/1` on its tunnel with no gateway (seen on the development workstation), and counting them would refuse
     the internet. No route file (Windows, macOS) adds nothing; a Docker bridge container sees only its own bridge
     network, so there the admin lists do the work.
   - **Jellyfin's LAN networks** (card B1): an address Jellyfin's `INetworkManager.IsInLocalNetwork` calls local is
-    refused. In Jellyfin 12.4 that is loopback, or Dashboard → Networking → "LAN networks" minus its `!` exclusions;
+    refused. The guard requires the network manager (no silent fallback): without it the cover client cannot be built
+    and no cover is fetched. In Jellyfin 12.4 that is loopback, or Dashboard → Networking → "LAN networks" minus its `!` exclusions;
     with that field empty it falls back to the private ranges, which the fixed ranges refuse anyway.
   - **Admin lists** (card B1, settings `CoverBlockedNetworks` and `CoverAllowedNetworks`, one network per entry,
     `PublicAddresses.TryParseNetwork`: four-part decimal IPv4 or IPv6, optional digits-only prefix, host bits
@@ -690,7 +693,10 @@ stream's item shows that picture instead of its logo:
     fixed ranges stay refused whatever the list says, and so does the NAT64 or 6to4 form of a private address. An
     IPv6 address that carries an IPv4 one is refused when that IPv4 address is blocked, detected or Jellyfin's LAN.
     The configuration page refuses to save a line that is not a network, or an allow line wider than /8, and names
-    it; the server skips such a line (from a hand-edited file or another client) with one warning per line.
+    it; the server skips such a line (from a hand-edited file or another client) with one warning per line. Both read
+    `Jellyfin.Plugin.Jellywave.Tests/js/networkLines.json` in their tests, so the page cannot accept a line the server
+    would skip. A new block applies to new connections: a connection to that host already open in the client's pool
+    (at most a minute or two, the pool's idle time and the client factory's handler lifetime) is reused unchecked.
   - **Not covered:** the server's own public IPv4 address behind NAT (a router that hairpins), and publicly addressed
     subnets of the same site that are neither on an interface, nor an on-link route, nor in Jellyfin's LAN networks:
     the block list is there for both.

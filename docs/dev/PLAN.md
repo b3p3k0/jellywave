@@ -3616,4 +3616,19 @@ written for HI review; approval gates implementation. Follows "Outside contribut
   once and skipped), cover fetched and set as the item image; block the bridge's /24 with the allow still there, no
   cover request; block removed, the next cover fetched at once (no restart). Real page: a too-wide allow line refused
   and named with the field focused; good lines saved and read back from the server.
-- **Open.** A separate RA; test host deploy and config page check (HI); push, PR and merge (HI).
+- **RA review (separate agent): revise**, one Required, no Blocker; no bypass found (every IPv6 form carrying IPv4,
+  DNS answers, block wins, allow never reaching loopback or link-local; route fields, flags and byte order checked
+  against the kernel and this workstation's table). Required R1: the carried IPv4 address against the detected
+  networks was untested (its mutant survived); test added, the mutant now fails. Suggested, taken: S2 the page
+  accepted four lines the server skips (a leading zero in the IPv4 part inside IPv6); one list of lines
+  (`networkLines.json`) now runs in both harnesses, the page fixed. S3 the guard's network manager was optional, so
+  its absence would turn the LAN check off unseen; now required (fail closed), and a live re-check showed real
+  Jellyfin supplies it (cover fetched through the guard). S4 a block does not close a pooled connection: one line in
+  DESIGN. Nits taken: the real-route test no longer fails on a network-less build machine; DESIGN says the IPv4 route
+  file is the main table only. Not taken: the old `Allowed` overload (kept for the "as before" test); `010.0.0.1` read
+  as decimal (page and server agree). Result (0ace412, b39d546): 1554 .NET tests, config page harness 753.
+- **Open for HI (RA S1).** Allowing a network that the server itself is on also allows the server's own address, so a
+  stream could make the server fetch an image from a service on the server itself (a GET, no redirect, the answer must
+  sniff as an image). Keep as is and document it, or keep the server's own addresses refused even when allowed (which
+  stops covers from an Icecast on the same machine as Jellyfin).
+- **Open.** HI decision S1; test host deploy and config page check (HI); push, PR and merge (HI).
