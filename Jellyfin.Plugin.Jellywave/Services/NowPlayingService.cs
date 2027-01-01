@@ -94,6 +94,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     private readonly LiveItemFinder _finder;
     private readonly PollerHealth _health;
     private readonly ScheduleCache _schedule;
+    private readonly ThemeCache? _themes;
     private readonly ILibraryManager _libraryManager;
     private readonly IServerApplicationHost _applicationHost;
     private readonly Func<PluginConfiguration?> _configuration;
@@ -130,6 +131,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// <param name="demand">Which SUB/WAVE stations someone needs now (card L14).</param>
     /// <param name="titles">The plain streams' sampled titles.</param>
     /// <param name="covers">The plain streams' track covers.</param>
+    /// <param name="themes">The SUB/WAVE stations' themes, for station colours; null leaves them out (tests).</param>
     public NowPlayingService(
         StationClient stationClient,
         NowPlayingState state,
@@ -143,8 +145,9 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         ILogger<NowPlayingService> logger,
         StationDemand demand,
         StationTitles titles,
-        StreamCovers covers)
-        : this(stationClient, state, artwork, logos, finder, health, schedule, libraryManager, applicationHost, logger, () => Plugin.Instance?.Configuration, TimeProvider.System, demand, titles, covers)
+        StreamCovers covers,
+        ThemeCache themes)
+        : this(stationClient, state, artwork, logos, finder, health, schedule, libraryManager, applicationHost, logger, () => Plugin.Instance?.Configuration, TimeProvider.System, demand, titles, covers, themes)
     {
     }
 
@@ -231,6 +234,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// <param name="demand">Which SUB/WAVE stations someone needs now.</param>
     /// <param name="titles">The plain streams' sampled titles.</param>
     /// <param name="covers">The plain streams' track covers.</param>
+    /// <param name="themes">The SUB/WAVE stations' themes, for station colours; null leaves them out (tests).</param>
     internal NowPlayingService(
         StationClient stationClient,
         NowPlayingState state,
@@ -246,10 +250,12 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         TimeProvider clock,
         StationDemand demand,
         StationTitles? titles = null,
-        StreamCovers? covers = null)
+        StreamCovers? covers = null,
+        ThemeCache? themes = null)
     {
         _titles = titles;
         _covers = covers;
+        _themes = themes;
         _clock = clock;
         _demand = demand;
         _stationClient = stationClient;
@@ -432,6 +438,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         _state.Retain(subWaveIds);
         _health.Retain(subWaveIds);
         _schedule.Retain(subWaveIds);
+        _themes?.Retain(subWaveIds);
         _artwork.Retain(subWaveIds);
         _failing.Retain(subWaveIds);
         foreach (var id in _asked.Keys.Where(id => !subWaveIds.Contains(id)).ToList())
@@ -593,7 +600,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
 
             _health.Success(key, DateTime.UtcNow);
             _state.Update(key, feed, DateTime.UtcNow);
-            await FetchStationStateAsync(station, key, baseUrl, cancellationToken).ConfigureAwait(false);
+            await FetchStationStateAsync(config, station, key, baseUrl, cancellationToken).ConfigureAwait(false);
 
             // No item yet (the channel was never listed, or a collision), or the lookup failed: nothing would be saved, so
             // nothing is downloaded and the item keeps its image.
@@ -683,20 +690,52 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// The station page shows history, up next and the lyrics flag from <c>/api/state</c>; fetched alongside the
     /// feed, and a failure keeps the previous state (the feed already proved the station answers). The previous state
     /// is the same station's: <see cref="NowPlayingState.Update"/> dropped it when the feed came from another origin.
+    /// A state that arrived also settles the station's theme (station colours, card C1).
     /// </summary>
-    private async Task FetchStationStateAsync(StationDefinition station, StationKey key, Uri baseUrl, CancellationToken cancellationToken)
+    private async Task FetchStationStateAsync(PluginConfiguration config, StationDefinition station, StationKey key, Uri baseUrl, CancellationToken cancellationToken)
     {
+        StationState? stationState;
         try
         {
-            var stationState = await _stationClient.GetStateAsync(baseUrl, cancellationToken).ConfigureAwait(false);
-            if (stationState is not null)
-            {
-                _state.UpdateStationState(key, stationState);
-            }
+            stationState = await _stationClient.GetStateAsync(baseUrl, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && StationFailures.IsStationFailure(ex))
         {
             _logger.LogDebug("State fetch of station {Name} failed: {Reason}", JellywaveChannel.StationName(station), StationFailures.Category(ex));
+            return;
+        }
+
+        if (stationState is null)
+        {
+            return;
+        }
+
+        _state.UpdateStationState(key, stationState);
+        await FetchStationThemeAsync(config, station, key, baseUrl, stationState, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Station colours (card C1): with the setting on, stores the station's effective theme (<c>state.theme.active</c>,
+    /// the show's theme or else the station's), checked, for the station page; otherwise stores none, which is how
+    /// turning the setting off reaches every station the poller asks. The web controller never reads the configuration
+    /// (card S-b), so this is the only gate. A failing themes route keeps the theme stored before and costs a debug line.
+    /// </summary>
+    private async Task FetchStationThemeAsync(PluginConfiguration config, StationDefinition station, StationKey key, Uri baseUrl, StationState stationState, CancellationToken cancellationToken)
+    {
+        var themeId = stationState.Theme?.Active?.Trim();
+        if (_themes is null || !config.StationColorsEnabled || !StationColors.IsThemeId(themeId))
+        {
+            _state.UpdateStationTheme(key, null);
+            return;
+        }
+
+        try
+        {
+            _state.UpdateStationTheme(key, await _themes.GetAsync(station.Id, baseUrl, themeId!, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && StationFailures.IsStationFailure(ex))
+        {
+            _logger.LogDebug("Theme fetch of station {Name} failed: {Reason}", JellywaveChannel.StationName(station), StationFailures.Category(ex));
         }
     }
 

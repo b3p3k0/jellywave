@@ -148,6 +148,12 @@ public class PluginConfiguration : BasePluginConfiguration
     public bool PlainCoverArtEnabled { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the live panel may take a SUB/WAVE station's theme colours (station colours,
+    /// card C1). Off by default. Each user still turns it on for themselves on the panel.
+    /// </summary>
+    public bool StationColorsEnabled { get; set; }
+
+    /// <summary>
     /// Gets or sets networks a plain stream's cover is never fetched from, one per entry (<c>address</c> or
     /// <c>address/prefix</c>), on top of the built-in ranges and the networks the server detects (card B1). Block wins.
     /// </summary>

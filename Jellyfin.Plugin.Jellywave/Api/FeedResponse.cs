@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Jellyfin.Plugin.Jellywave.Services;
 
 namespace Jellyfin.Plugin.Jellywave.Api;
 
@@ -81,4 +82,10 @@ public sealed class FeedResponse
 
     /// <summary>Gets or sets the time of the last successful poll (UTC), or null when the station has not answered.</summary>
     public DateTime? FetchedUtc { get; set; }
+
+    /// <summary>
+    /// Gets or sets the station's effective theme, checked, for station colours (card C1); null when the admin setting is
+    /// off, the station has no theme the page may paint, or the poller has not asked for it yet.
+    /// </summary>
+    public StationTheme? Theme { get; set; }
 }

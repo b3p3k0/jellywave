@@ -66,6 +66,8 @@ public class StationColorsTests
     [InlineData("#12345")]
     [InlineData("#1234567")]
     [InlineData("#ggg")]
+    [InlineData("#fffred")]
+    [InlineData("rgb(. 1 2)")]
     [InlineData("rgb(1, 2, 3)\nx")]
     [InlineData("calc(1px + 2px)")]
     [InlineData("12px")]

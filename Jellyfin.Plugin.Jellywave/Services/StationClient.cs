@@ -378,6 +378,15 @@ public class StationClient
         => GetJsonAsync<ScheduleInfo>(new Uri(baseUrl, "api/schedule"), cancellationToken);
 
     /// <summary>
+    /// Gets every theme the station knows: <c>GET /api/themes</c> (station colours, card C1).
+    /// </summary>
+    /// <param name="baseUrl">The station base URL with a trailing slash.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The themes, or null when the answer was not the expected JSON.</returns>
+    public Task<ThemeList?> GetThemesAsync(Uri baseUrl, CancellationToken cancellationToken)
+        => GetJsonAsync<ThemeList>(new Uri(baseUrl, "api/themes"), cancellationToken);
+
+    /// <summary>
     /// Gets the lyrics of the track on air: <c>GET /api/lyrics/current?songId=</c>. 403 when the station has lyrics
     /// off, 401 when the station is private (the page then says lyrics are unavailable), 409 when the track ended,
     /// 503 when the music server did not answer.

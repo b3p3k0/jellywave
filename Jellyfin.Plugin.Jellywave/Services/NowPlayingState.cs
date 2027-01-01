@@ -131,6 +131,29 @@ public sealed class NowPlayingState
     }
 
     /// <summary>
+    /// Stores the theme the station page may paint for a station (station colours, card C1), or null for none. Like the
+    /// station state it lives with the station's entry, so a cleared station or a feed from another origin drops it. A
+    /// theme under another key than the station's current feed is not stored.
+    /// </summary>
+    /// <param name="key">The station the theme came from.</param>
+    /// <param name="theme">The checked theme, or null.</param>
+    /// <returns>True when it was stored.</returns>
+    public bool UpdateStationTheme(StationKey key, StationTheme? theme)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(key.StationId, out var entry) || !string.Equals(entry.Origin, key.Origin, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            entry.Theme = theme;
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Reads one station's feed, station state and the values derived from the feed under one lock, so a caller never
     /// pairs one station's feed with another's history. An entry under another origin than the key's is not served.
     /// </summary>
@@ -153,7 +176,7 @@ public sealed class NowPlayingState
             }
 
             var feed = entry.Feed;
-            return new NowPlayingSnapshot(feed, entry.StationState, entry.FetchedUtc, CoverIdOf(feed), TrackLineOf(feed), Describe(feed), false);
+            return new NowPlayingSnapshot(feed, entry.StationState, entry.FetchedUtc, CoverIdOf(feed), TrackLineOf(feed), Describe(feed), false) { Theme = entry.Theme };
         }
     }
 
@@ -291,6 +314,8 @@ public sealed class NowPlayingState
         public NowPlayingFeed? Feed { get; set; }
 
         public StationState? StationState { get; set; }
+
+        public StationTheme? Theme { get; set; }
 
         public DateTime FetchedUtc { get; set; }
     }

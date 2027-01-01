@@ -165,6 +165,20 @@ public class StationColorsPollTests
     }
 
     [Fact]
+    public async Task A_station_that_leaves_the_list_leaves_the_theme_cache()
+    {
+        var s = new Server();
+        s.Config.StationColorsEnabled = true;
+        await s.PollAsync();
+        Assert.Equal(1, s.Themes.GateCount);
+
+        s.Config.Stations.Clear();
+        await s.PollAsync();
+
+        Assert.Equal(0, s.Themes.GateCount);
+    }
+
+    [Fact]
     public void The_state_stores_a_theme_only_under_the_current_origin()
     {
         var state = new NowPlayingState();
@@ -295,7 +309,7 @@ public class StationColorsPollTests
                 () => Config,
                 TimeProvider.System,
                 StationDemand.EveryStation(),
-                themes: new ThemeCache(client));
+                themes: Themes = new ThemeCache(client));
             Config.Stations.Add(new StationDefinition { Id = "a", Name = "Radio A", BaseUrl = "http://" + Host });
             var item = new Audio { Id = Guid.NewGuid(), ExternalId = "a" };
             Library.ListedItems.Add(item);
@@ -310,6 +324,8 @@ public class StationColorsPollTests
         public RecordingLogger Log { get; } = new();
 
         public NowPlayingService Poller { get; }
+
+        public ThemeCache Themes { get; private set; } = null!;
 
         public PluginConfiguration Config { get; } = new() { LibraryName = Tile };
 

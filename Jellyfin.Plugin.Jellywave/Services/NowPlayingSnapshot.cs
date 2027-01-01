@@ -49,6 +49,9 @@ public sealed class NowPlayingSnapshot
     /// <summary>Gets the station state, or null.</summary>
     public StationState? StationState { get; }
 
+    /// <summary>Gets the theme the station page may paint (station colours, card C1), or null.</summary>
+    public StationTheme? Theme { get; init; }
+
     /// <summary>Gets the time of the last successful fetch, or <see cref="DateTime.MinValue"/>.</summary>
     public DateTime FetchedUtc { get; }
 
