@@ -3910,3 +3910,23 @@ approval gates implementation.
   3. A separate RA.
   4. Push (HI, or MI on HI's word), a PR into main with text drafted for HI approval; HI merges (squash).
   5. Switch to main and pull; MI hands HI the branch delete command.
+- **D1 DA (2027-01-01).** Built as planned. DA notes:
+  - Renders with the kit (`local/finn/shift/kit.py`), `optipng -o5`: `banner.png` 285 KB, `header-strip.png` 98 KB,
+    `social-card.png` 254 KB (about 640 KB in all).
+  - **Research answered (Jellyfin source at tag v12.4, `PluginManager.PopulateManifest`/`ReconcileManifest`,
+    `InstallationManager`):** every install or update extracts into a new `<name>_<version>` folder, downloads
+    `imageUrl` under its last path segment and writes that `imagePath`, unless the zip's `meta.json` names one (ours
+    names none). The catalog refresh repeats the download for installed versions, but their existing `imagePath` wins.
+    So servers on 0.5.0.0 keep the wave in Dashboard → Plugins until they install the next version; the catalog's
+    "Available" list and new installs show the banner as soon as this is on main. Recorded in DESIGN → Packaging;
+    users need not act, so nothing in the README.
+  - Docs corrected against the code: `manifest.json` is not written only by the release workflow, just its `versions`
+    list (DESIGN, CLAUDE.md).
+  - The DLL's bytes change with every commit (the SDK stamps the commit into the informational version), so a DLL
+    checksum no longer proves "no code changed"; the diff under `Jellyfin.Plugin.Jellywave/` does.
+  - Outside the repo: `/home/kevin/DEV/jellywave-brand/` (kit, tools, renders, the four mockup pages). Copies only.
+- **D1 verification.** `scripts/build.sh`: the zip holds the DLL, `meta.json` and `thumb.png`, and `thumb.png` is
+  byte-equal to `banner.png`; `check-manifest.sh` only "ok"; `publishRelease.test.sh` 79 passed; .NET build 0 warnings,
+  1663 tests; config page harness 757, station page harness 768. README and BRAND.md rendered by GitHub's Markdown API
+  in dark and light; every relative link, image and anchor in README, BRAND.md, GUIDE and BUILD resolves.
+

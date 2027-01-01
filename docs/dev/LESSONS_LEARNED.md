@@ -676,3 +676,18 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - **Measure with an element the page's CSS cannot animate.** `*{transition:all 1s}` also applied to the matrix's
   colour probe; `transition:none` on the probe fixed the false alarm.
 
+## Branding piece 1: the plugin card and the README (2027-01-01)
+
+- **Mock on the real page.** Painting each candidate into Jellyfin's own Plugins page (headless, the swap done in the
+  browser) showed what a description could not: plugin cards are 16:9 and cropped, so a square icon loses Finn's
+  board. Rendering README options through GitHub's Markdown API, in both themes, did the same for the README.
+- **Check what a shared image already does.** `logo.png` was the tile, the stations' fallback, the catalog image and
+  the zip's thumbnail at once; replacing it would have put a banner with words on the tile and on every logo-less
+  station. The catalog image got its own file.
+- **Read the server's code before promising how a change lands.** Jellyfin keeps a plugin's first image until the next
+  version installs; the catalog shows the new one at once. Without reading `PluginManager` the plan's "~70% sure" would
+  have gone into the docs as a guess.
+- **A DLL checksum is not a code-change check any more.** The commit hash is stamped into the version string.
+- **GitHub's `/markdown` API has two modes.** `gfm` is comment style (single newlines become line breaks); a README is
+  `markdown` mode.
+

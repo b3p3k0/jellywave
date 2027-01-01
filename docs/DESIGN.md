@@ -27,7 +27,8 @@ which is why renaming the tile creates a new channel; Jellyfin's "Refresh Channe
 `RefreshChannelsScheduledTask.GetDefaultTriggers`) removes channels whose plugin no longer reports them. See "Channel identity" and its
 rename bridge.
 
-The tile image is the embedded `Assets/logo.png`, served through `IChannel.GetChannelImage`.
+The tile image is the embedded `Assets/logo.png`, served through `IChannel.GetChannelImage`. It is not the catalog
+image (`Assets/banner.png`, see "Packaging").
 
 ## Channel identity (card 15)
 
@@ -2112,9 +2113,10 @@ No environment-specific value lives in source: the only station addresses in it 
 ## Packaging
 
 `build.yaml` is the single source of plugin metadata; `scripts/build.sh` publishes the
-assembly, writes `meta.json` and zips the three artifacts. `manifest.json` is written
+assembly, writes `meta.json` and zips the three artifacts. `manifest.json`'s `versions` list is written
 only by the release workflow, from the zip it publishes (`UPDATE_MANIFEST=1 scripts/build.sh`
-refreshes it locally on purpose). `scripts/check-manifest.sh` asserts the GUID, version and ABI agree
+refreshes it locally on purpose); its top-level fields (`name`, `overview`, `description`, `imageUrl` and the rest)
+are kept by hand, and the catalog shows a change to them as soon as it is on `main`. `scripts/check-manifest.sh` asserts the GUID, version and ABI agree
 across `Plugin.cs`, the config page, `build.yaml`, `manifest.json`,
 `Directory.Build.props` and the staged `meta.json`. The release workflow builds the
 tagged commit and commits the manifest to `main`.
@@ -2128,6 +2130,18 @@ versions in both csproj files with `targetAbi`, and `AbiTests` fails when any `J
 `MediaBrowser.*` reference in the built assembly is newer than `targetAbi`. Releases up to v0.3.4.0 claimed 12.0.0.0 while
 referencing 12.3.0.0. They and every other release before 0.5.0.0 (0.1.0.0 to 0.4.2.0) are withdrawn with the
 0.5.0.0 release (HI decision D4: catalog entries first, then the downloads; git tags stay).
+
+**Images.** The catalog image is `Assets/banner.png` (1280×720, the brand sheet's "panel" banner): `manifest.json`'s
+`imageUrl` points at it on `main`, and `build.sh` copies it into the zip as `thumb.png`. It is not embedded; the tile
+and the stations' own fallback picture are the embedded `Assets/logo.png`. Jellyfin 12.4 draws plugin images as 16:9
+cards cropped to fill, so the banner is 16:9. How Jellyfin takes the image (source read at tag v12.4,
+`PluginManager.PopulateManifest`/`ReconcileManifest`, `InstallationManager`): an install extracts the zip into a new
+`<name>_<version>` folder, downloads `imageUrl` into it under the URL's last segment (`banner.png`) unless a non-empty
+file of that name is there, and writes `meta.json` with that `imagePath`, unless the zip's own `meta.json` already
+names one (ours names none). The catalog refresh, on every dashboard visit, repeats this for every installed version,
+but the `imagePath` already in that folder's `meta.json` wins. So a server that installed an earlier version keeps its
+old image until it installs a new version, and a fresh install or an update shows the current one. A manual install
+(the zip copied by hand) has no `imagePath` and shows a puzzle piece.
 
 To cut a release, bump `<Version>` in `Directory.Build.props` and the `changelog` line in `build.yaml`, commit, tag that
 commit `v<version>` and push the tag. The workflow fails on purpose if the tag version does not match

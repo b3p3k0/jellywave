@@ -1,8 +1,8 @@
-# Jellywave
+<p align="center"><img src="docs/brand/header-strip.png" alt="Jellywave: Finn the jellyfish surfs towards a big sun behind the name" width="100%"></p>
 
-Jellywave brings [SUB/WAVE](https://github.com/perminder-klair/subwave) radio stations to Jellyfin 12.4, and
-plays ordinary internet radio streams too. It adds a **Live Radio** tile to My Media: open it, pick a station,
-press play.
+Jellywave brings internet radio to Jellyfin 12.4: [SUB/WAVE](https://github.com/perminder-klair/subwave) stations
+with their DJs, shows and requests, and ordinary streams too. It adds a **Live Radio** tile to My Media: open it,
+pick a station, press play.
 
 ![Jellyfin's web client with the SUB/WAVE demo playing: the station page with the current track, DJ, request box, recently played tracks, today's schedule and lyrics, the stations below, and the playing bar with Stop](docs/images/station-page.png)
 

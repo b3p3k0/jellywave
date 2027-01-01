@@ -11,7 +11,7 @@ dotnet test Jellyfin.Plugin.Jellywave.Tests -c Release
 node Jellyfin.Plugin.Jellywave.Tests/js/configPage.test.js   # config page script against a fake DOM (plain node)
 node Jellyfin.Plugin.Jellywave.Tests/js/stationPage.test.js  # station page script (ui.js) against a fake DOM (plain node)
 bash Jellyfin.Plugin.Jellywave.Tests/sh/publishRelease.test.sh  # release publishing against a stand-in gh and a local git remote
-scripts/build.sh            # dist/Jellywave_<version>/ + zip; manifest.json is owned by the release workflow
+scripts/build.sh            # dist/Jellywave_<version>/ + zip; manifest.json's versions are owned by the release workflow
 scripts/check-manifest.sh   # must print only "ok" lines
 ```
 
