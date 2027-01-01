@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/brand/header-strip.png" alt="Jellywave: Finn the jellyfish surfs towards a big sun behind the name" width="100%"></p>
+<h1 align="center"><img src="docs/brand/header-strip.png" alt="Jellywave: Finn the jellyfish surfs towards a big sun behind the name" width="100%"></h1>
 
 Jellywave brings internet radio to Jellyfin 12.4: [SUB/WAVE](https://github.com/perminder-klair/subwave) stations
 with their DJs, shows and requests, and ordinary streams too. It adds a **Live Radio** tile to My Media: open it,

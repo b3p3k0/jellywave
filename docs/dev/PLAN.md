@@ -3944,4 +3944,7 @@ approval gates implementation.
     heading for screen readers since the strip replaced `# Jellywave`). Not taken now: the RA's idea of writing
     `imagePath: thumb.png` into `meta.json` (manual installs would get the image, but catalog installs would then use
     the zip's copy instead of `imageUrl`); a possible later card, HI's call.
+- **HI decisions on the review's S2 and S3 (2027-01-01).** S2: the images stay as committed (HI: a few hundred KB is
+  small); S3: the strip is wrapped in `<h1 align="center">`, so the README keeps a top heading for screen readers (its
+  name is the alt text); GitHub's rule under it is fine (HI, from a dark/light mockup).
 
