@@ -3631,4 +3631,9 @@ written for HI review; approval gates implementation. Follows "Outside contribut
   stream could make the server fetch an image from a service on the server itself (a GET, no redirect, the answer must
   sniff as an image). HI kept it (an Icecast on the same machine as Jellyfin keeps its covers); the page, README,
   DESIGN and THREAT-MODEL say it and advise single addresses.
-- **Open.** Test host deploy and config page check (HI); push, PR and merge (HI).
+- **HI config page check (2027-01-01), test host build `80dc731d…`: Part B, all 7 steps pass.** HI then asked
+  whether loopback blocks a self-hoster's service on the same machine: only for stream-named cover links (the station
+  address and logo are the admin's and may be `localhost`); the machine's network address plus an allow line works.
+  The page, README and DESIGN now say so.
+- **Accepted 2027-01-01 (MI, after the separate RA's review round and HI's config page check).** Open: push, PR and
+  merge (HI); then issue #14.

@@ -692,7 +692,9 @@ stream's item shows that picture instead of its logo:
     station on the admin's own network that serves its own covers. Loopback, link-local (cloud metadata) and the other
     fixed ranges stay refused whatever the list says, and so does the NAT64 or 6to4 form of a private address. An
     allowed network that holds the server's own interface address opens that address too (HI, RA S1): it is what lets
-    an Icecast on the same machine serve covers, and the page and README advise single addresses. An
+    an Icecast on the same machine serve covers, and the page and README advise single addresses. Loopback stays
+    closed even then (services bound to 127.0.0.1 are meant to be unreachable from the network), so a station on the
+    same machine must name its covers by the machine's network address; the page and README say so (HI, 2027-01-01). An
     IPv6 address that carries an IPv4 one is refused when that IPv4 address is blocked, detected or Jellyfin's LAN.
     The configuration page refuses to save a line that is not a network, or an allow line wider than /8, and names
     it; the server skips such a line (from a hand-edited file or another client) with one warning per line. Both read
