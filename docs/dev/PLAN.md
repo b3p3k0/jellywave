@@ -3571,16 +3571,22 @@ written for HI review; approval gates implementation. Follows "Outside contribut
   3. **Admin networks.** Two new settings, `CoverBlockedNetworks` and `CoverAllowedNetworks` (one network per line,
      `address/prefix` or a single address), in the plain-stream cover section of the config page, under a read-only
      list of the built-in ranges. The page refuses to save a line that does not parse, naming it; the server skips
-     such a line with a warning. **Block wins over allow.** What allow may override: HI decision Q1.
+     such a line with a warning. **Block wins over allow.** What allow may override: HI decision Q1 below.
   4. **Wiring.** The connect callback comes from a singleton that reads the current configuration and
      `INetworkManager` on each connect; the pure checks stay static for tests. No migration if the new lists
      default to empty (DA confirms against `ConfigMigration`).
-- **HI decisions needed.**
-  - **Q1, what "allow" can override.** (a, recommended) only what the server detects: its interfaces, on-link
-    routes and Jellyfin's LAN networks. Never loopback, private, link-local (cloud metadata) or the other fixed
-    ranges. (b) also the private ranges (10/8, 172.16/12, 192.168/16, fc00::/7), for a station on your own LAN
-    that serves covers; loopback and link-local stay refused.
-  - **Q2, route length floor.** /16 for IPv4 and /32 for IPv6 (recommended), or other values.
+- **HI decisions (2027-01-01).**
+  - **Q1: allow may also open private ranges.** HI asked first how a self-hoster fares (an Icecast at 192.168…):
+    station address, playback, now playing, the admin's logo and SUB/WAVE covers never pass the guard (admin-chosen
+    addresses, the normal client); only a `StreamUrl` cover the stream names does, so a LAN cover is refused today
+    (since #13). MI then recommended (b) and HI chose it. An allowed network opens addresses in the private ranges
+    (10/8, 172.16/12, 192.168/16, fc00::/7) and in the detected networks (interfaces, on-link routes, Jellyfin's
+    LAN networks). MI adds shared 100.64/10 (CGNAT, also Tailscale's range) to that group, for a station reached
+    over a tailnet; HI may veto. Loopback, link-local (cloud metadata), "this network", documentation, benchmark,
+    multicast and reserved stay refused whatever the list says; an IPv6 form that carries an IPv4 address (mapped,
+    NAT64, 6to4) is judged by that address. Empty list: today's behaviour. Block wins. The page refuses an allow line
+    shorter than /8 (either family) so that one line cannot open everything.
+  - **Q2: route floor /16 (IPv4) and /32 (IPv6)**, as recommended.
 - **Tests first (failing), then the fix.** Route parsing from fixture text (including the VPN /1 lines, a reject
   route, a gateway route, a short IPv6 route); Jellyfin's LAN via a stub `INetworkManager`; block, allow and block
   wins; config round trip with old files (no new keys); config page harness: the two fields, refusal of a bad line,
@@ -3595,4 +3601,4 @@ written for HI review; approval gates implementation. Follows "Outside contribut
 - **Git steps.** Commit this plan (`docs:`). After HI approval: tests (`test:`), fix (`fix:`/`feat:`), docs
   (`docs:`), each its own commit on this branch; a separate RA; push (HI approval); a PR into main that closes #15,
   text drafted for HI approval; HI merges.
-- **Open.** HI review of this plan and Q1, Q2.
+- **Open.** Implementation (DA); a separate RA; test host deploy and config page check (HI); push, PR and merge (HI).
