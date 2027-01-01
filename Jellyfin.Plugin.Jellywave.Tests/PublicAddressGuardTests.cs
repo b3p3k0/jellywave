@@ -155,6 +155,7 @@ public sealed class PublicAddressGuardTests : IDisposable
     {
         var services = new ServiceCollection();
         new PluginServiceRegistrator().RegisterServices(services, null!);
+        services.AddSingleton(NetworkManagerStub.Create(_ => false));   // Jellyfin's host provides it (card B1)
         var factory = services.BuildServiceProvider().GetRequiredService<IHttpMessageHandlerFactory>();
 
         var guarded = Primary(factory.CreateHandler(StationClient.PublicOnlyHttpClientName));
@@ -210,6 +211,7 @@ public sealed class PublicAddressGuardTests : IDisposable
     {
         var services = new ServiceCollection();
         new PluginServiceRegistrator().RegisterServices(services, null!);   // the application host is not used
+        services.AddSingleton(NetworkManagerStub.Create(_ => false));   // Jellyfin's host provides it (card B1)
         return new StationClient(services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>());
     }
 

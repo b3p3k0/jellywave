@@ -612,3 +612,25 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   reason did not apply, instead of shortening it everywhere.
 - (app-player timing, RA) "Every video goes to player X" is a claim about another component's router: read all its
   branches (here getPlayer's server-item and Url-item paths) before resting a safety argument on it.
+
+## Card B1: cover guard, more of the LAN and admin networks (2027-01-01)
+
+- Read a signal on the machine you are on before you trust it in a plan. "On-link routes are the LAN" looked safe until
+  this workstation's route table showed a VPN's `0.0.0.0/1` and `128.0.0.0/1` with no gateway: taken naively, the new
+  rule would have refused the whole internet. The floor (/16, /32) came from looking, not from the RFCs.
+- A security control's cost lands on someone specific. HI's question about a self-hosted Icecast at 192.168.x turned
+  the allow list from "detected networks only" into "also private ranges": ask who the guard stops besides the
+  attacker before fixing what the escape hatch may open.
+- A fake dependency that fits in one file beats a mock of the plugin: a 60-line ICY server on the Docker bridge, with
+  the cover address in a file read per metadata block, showed the real server refuse, allow, block and allow again,
+  each phase with a fresh address (a failed address waits 30 minutes, so reusing one would have proven nothing).
+- Run the page in the real client once even when the harness passes: the fake DOM has no layout, and jellyfin-web's
+  lazily styled `emby-textarea` rendered the two lists as tiny inline boxes, the same trap the notes box fell into
+  before (and its fix was already in the page).
+- Mutants that do not compile are not results. The analyzers (unreachable code, unused constants, trailing
+  whitespace) rejected five; the runner printed nothing for them until the script reported build failures too.
+- (RA) Two parsers of one format drift unless one list of test lines feeds both. The page and the server each passed
+  their own cases, yet the page accepted `::ffff:010.1.1.1`, which .NET refuses: a saved line the server then skipped,
+  with only a log line to show for it. A shared JSON list run by both harnesses now pins them together.
+- (RA) An optional dependency on a security check is a silent off switch. The network manager was optional for the
+  tests' sake; requiring it moves the stub into the tests and makes a missing one fail closed.

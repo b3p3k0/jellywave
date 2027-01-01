@@ -3540,3 +3540,100 @@ Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process. Br
   normally, no bar on return.
 - **Accepted 2026-12-31 (MI, after the separate RA's checks and HI's device pass).** Open: PR and merge (HI); the
   optional #8900 comment (HI).
+
+## Card B1: cover address guard, more of the LAN and admin networks (issue #15, 2027-01-01)
+
+Role: PA, then DA (MI), a separate RA, acceptance by MI. Track: full process (the address guard is a security
+control; a configuration schema and config page change). Branch `cover-guard-networks` off main 3090495. Plan
+written for HI review; approval gates implementation. Follows "Outside contributions", follow-up of 2026-12-30.
+
+- **Goal.** The plain-stream cover guard (`PublicAddresses`) also refuses LAN networks it cannot see today, and the
+  admin can add networks to block or to allow, on the config page.
+- **Facts (source read 2027-01-01).**
+  - The guard refuses fixed ranges (`IsPublic`) and each network on the server's interfaces that are not down
+    (`LocalNetworks`). It is static, wired as the `ConnectCallback` of the `PublicOnlyHttpClientName` client in
+    `PluginServiceRegistrator`; only `StationClient` cover downloads use that client.
+  - Jellyfin 12.4 `INetworkManager.IsInLocalNetwork(IPAddress)` (`src/Jellyfin.Networking/Manager/NetworkManager.cs`,
+    tag v12.4): true for loopback, or for an address in Dashboard → Networking → "LAN networks" minus its `!`
+    exclusions. With that field empty it falls back to the private ranges and loopback, which the guard already
+    refuses. `TrustAllIPv6Interfaces` is never set in v12.4 (always false).
+  - Linux lists routes in `/proc/net/route` and `/proc/net/ipv6_route` (on-link: no gateway). A Docker bridge
+    container lists only its own bridge network (checked in the local Jellyfin container), so routes do not help
+    there; the admin lists and Jellyfin's LAN networks do. Windows and macOS have no such file.
+  - **Hazard (found on this workstation):** a VPN client installs on-link routes `0.0.0.0/1` and `128.0.0.0/1` on its
+    tunnel. Read naively, "on-link" would block the whole internet. IPv6 VPNs do the same with `::/1` or `2000::/3`.
+- **Design (DA may refine; RA checks).**
+  1. **On-link routes (Linux).** Read both files; keep routes that are up, have no gateway, are not reject routes, and
+     are at least /16 (IPv4) or /32 (IPv6). A missing file (Windows, macOS) adds nothing; a line that does not parse
+     is skipped. Short routes, such as a VPN's, are ignored; the fixed ranges still apply.
+  2. **Jellyfin's LAN networks.** Refuse an address `INetworkManager.IsInLocalNetwork` calls local. Always on, no
+     setting: an admin who listed a network as LAN does not want stations reaching it.
+  3. **Admin networks.** Two new settings, `CoverBlockedNetworks` and `CoverAllowedNetworks` (one network per line,
+     `address/prefix` or a single address), in the plain-stream cover section of the config page, under a read-only
+     list of the built-in ranges. The page refuses to save a line that does not parse, naming it; the server skips
+     such a line with a warning. **Block wins over allow.** What allow may override: HI decision Q1 below.
+  4. **Wiring.** The connect callback comes from a singleton that reads the current configuration and
+     `INetworkManager` on each connect; the pure checks stay static for tests. No migration if the new lists
+     default to empty (DA confirms against `ConfigMigration`).
+- **HI decisions (2027-01-01).**
+  - **Q1: allow may also open private ranges.** HI asked first how a self-hoster fares (an Icecast at 192.168…):
+    station address, playback, now playing, the admin's logo and SUB/WAVE covers never pass the guard (admin-chosen
+    addresses, the normal client); only a `StreamUrl` cover the stream names does, so a LAN cover is refused today
+    (since #13). MI then recommended (b) and HI chose it. An allowed network opens addresses in the private ranges
+    (10/8, 172.16/12, 192.168/16, fc00::/7) and in the detected networks (interfaces, on-link routes, Jellyfin's
+    LAN networks). MI adds shared 100.64/10 (CGNAT, also Tailscale's range) to that group, for a station reached
+    over a tailnet; HI may veto. Loopback, link-local (cloud metadata), "this network", documentation, benchmark,
+    multicast and reserved stay refused whatever the list says; an IPv6 form that carries an IPv4 address (mapped,
+    NAT64, 6to4) is judged by that address. Empty list: today's behaviour. Block wins. The page refuses an allow line
+    shorter than /8 (either family) so that one line cannot open everything.
+  - **Q2: route floor /16 (IPv4) and /32 (IPv6)**, as recommended.
+- **Tests first (failing), then the fix.** Route parsing from fixture text (including the VPN /1 lines, a reject
+  route, a gateway route, a short IPv6 route); Jellyfin's LAN via a stub `INetworkManager`; block, allow and block
+  wins; config round trip with old files (no new keys); config page harness: the two fields, refusal of a bad line,
+  save. The existing real-registration test against a loopback socket keeps passing. Mutant pass on the new checks.
+- **Verification.** .NET build (0 warnings) and tests; both node harnesses; `scripts/check-manifest.sh`; local
+  Jellyfin 8100: a cover on a blocked network refused, then allowed, with log lines; test host deploy (HI) and an
+  HI config page check with a numbered table.
+- **Docs.** DESIGN (the guard), THREAT-MODEL (the plain-stream cover row: which gaps close, which remain), README
+  (the two settings), LESSONS_LEARNED.
+- **Out of scope.** Routes on Windows and macOS (the admin lists cover them); the server's own public IPv4 address
+  behind NAT (an admin can block it); issue #14.
+- **Git steps.** Commit this plan (`docs:`). After HI approval: tests (`test:`), fix (`fix:`/`feat:`), docs
+  (`docs:`), each its own commit on this branch; a separate RA; push (HI approval); a PR into main that closes #15,
+  text drafted for HI approval; HI merges.
+- **DA (2027-01-01).** Tests first (8681c01: the .NET tests did not compile, the config page harness failed 12),
+  then the fix (820dbfd): `CoverNetworks`, `CoverAddressGuard` (singleton connect callback, optional
+  `INetworkManager`), `PublicAddresses.OnLinkRoutes`, `TryParseNetwork`, `IsOpenablePrivate` and the block/allow
+  decision; the two settings; the config page lists, a read-only built-in list and the save check. The handler
+  factory's lookup of the guard joins `ServiceLocatorSourceTests`' known sites. No migration: the lists default to
+  empty and an older file simply lacks them. Mutant round (b4314b0, aca3267): 28 mutants, all killed (five first
+  failed to compile and were reworded; the gateway-without-flag mutant survived until fixture lines were added).
+  Headless Chromium on the real page found the lists rendered as tiny inline boxes (the `emby-textarea` trap the notes
+  box had); fixed with the same CSS (c9b2de8).
+- **Verification.** .NET build 0 warnings, 1551 tests passed; config page harness 670, station page harness 687.
+  Local Jellyfin 12.4 with a fake ICY stream on the Docker bridge (the cover on the bridge gateway's address, a fresh path per phase):
+  lists empty, stream read every 15 s, no cover request; allow the gateway's address (plus `nope` and `0.0.0.0/0`, each logged
+  once and skipped), cover fetched and set as the item image; block the bridge's /24 with the allow still there, no
+  cover request; block removed, the next cover fetched at once (no restart). Real page: a too-wide allow line refused
+  and named with the field focused; good lines saved and read back from the server.
+- **RA review (separate agent): revise**, one Required, no Blocker; no bypass found (every IPv6 form carrying IPv4,
+  DNS answers, block wins, allow never reaching loopback or link-local; route fields, flags and byte order checked
+  against the kernel and this workstation's table). Required R1: the carried IPv4 address against the detected
+  networks was untested (its mutant survived); test added, the mutant now fails. Suggested, taken: S2 the page
+  accepted four lines the server skips (a leading zero in the IPv4 part inside IPv6); one list of lines
+  (`networkLines.json`) now runs in both harnesses, the page fixed. S3 the guard's network manager was optional, so
+  its absence would turn the LAN check off unseen; now required (fail closed), and a live re-check showed real
+  Jellyfin supplies it (cover fetched through the guard). S4 a block does not close a pooled connection: one line in
+  DESIGN. Nits taken: the real-route test no longer fails on a network-less build machine; DESIGN says the IPv4 route
+  file is the main table only. Not taken: the old `Allowed` overload (kept for the "as before" test); `010.0.0.1` read
+  as decimal (page and server agree). Result (0ace412, b39d546): 1554 .NET tests, config page harness 753.
+- **HI decision on RA S1 (2027-01-01): allow and document.** Allowing a network that the server itself is on also allows the server's own address, so a
+  stream could make the server fetch an image from a service on the server itself (a GET, no redirect, the answer must
+  sniff as an image). HI kept it (an Icecast on the same machine as Jellyfin keeps its covers); the page, README,
+  DESIGN and THREAT-MODEL say it and advise single addresses.
+- **HI config page check (2027-01-01), test host build `80dc731d…`: Part B, all 7 steps pass.** HI then asked
+  whether loopback blocks a self-hoster's service on the same machine: only for stream-named cover links (the station
+  address and logo are the admin's and may be `localhost`); the machine's network address plus an allow line works.
+  The page, README and DESIGN now say so.
+- **Accepted 2027-01-01 (MI, after the separate RA's review round and HI's config page check).** Open: push, PR and
+  merge (HI); then issue #14.

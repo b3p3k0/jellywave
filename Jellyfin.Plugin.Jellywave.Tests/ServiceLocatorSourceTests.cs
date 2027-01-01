@@ -22,6 +22,7 @@ public class ServiceLocatorSourceTests
         ("StationRouteAttribute", "StationResolver"),   // the same, for the station route filter (card L5)
         ("StationRouteAttribute", "StationDemand"),   // the same filter records a station's open page (card L14)
         ("LiveItemFinder", "IChannel"),   // registered channels resolved lazily (startup order)
+        ("PluginServiceRegistrator", "CoverAddressGuard"),   // a named client's handler factory gets only the provider (card B1)
     ];
 
     private static readonly Regex Call = new(@"\b(?:GetRequiredKeyedService|GetKeyedServices|GetKeyedService|GetRequiredService|GetServices|GetServiceOrCreateInstance|GetService|CreateInstance|CreateFactory)\b\s*(?:<\s*(?<type>[\w.]+)\s*>|\(\s*typeof\s*\(\s*(?<type>[\w.]+)\s*\))?", RegexOptions.Compiled);
