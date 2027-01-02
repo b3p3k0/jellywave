@@ -42,8 +42,8 @@ entity (never created here: `LiveItemFinder.Resolve`) and a name collision. A fa
 its picture. An admin who deletes their own picture gets `tile.png` at the next "Refresh Channels" run (daily by
 default, or run by hand). Forcing it through `POST /Items/{id}/Refresh` needs `imageRefreshMode=FullRefresh`:
 `replaceAllImages=true` alone does nothing, because the image mode defaults to `None`. The tile is not the
-catalog image (`Assets/banner.png`, see "Packaging"), and the stations' own fallback picture is still
-`Assets/logo.png`.
+catalog image (`Assets/banner.png`, see "Packaging"). The stations' own fallback pictures are the Finn scenes
+(card P2a, see "Finn scenes"); the wave `logo.png` is gone from the plugin, and the check above keeps its own hash.
 
 ## Channel identity (card 15)
 
@@ -300,7 +300,7 @@ id = the station's id) and writes:
 | Item field | Value | Why |
 |---|---|---|
 | `Overview` | the description line | Shown on the item's detail page and in list descriptions |
-| Primary image | the track's cover (`GET /api/cover/{id}`) or the embedded logo | See below |
+| Primary image | the track's cover (`GET /api/cover/{id}`), else the station's own picture (its logo link or Finn scene, `StationLogos`) | See below |
 
 Both go through one `ILibraryManager.UpdateItemAsync(..., MetadataEdit | ImageUpdate)`, and the
 poller reconciles the item on every successful poll (one cheap query, a write only when a
@@ -389,8 +389,8 @@ SUB/WAVE station, the admin's own included:
 - **Idle look.** HI Q2: the station's own look, never a stale track and not generic text. An idle station's state is
   cleared and its item gets the station's own text, `JellywaveChannel.IdleOverview`: its `Tagline` (the editor's
   "Description"; Check fills it from the station's DJ tagline), else its `Notes`, else the default text, cleaned like a
-  plain stream's notes (`<` and `>` dropped, at most 280 characters), and the embedded logo (a SUB/WAVE station has no
-  logo field). A failing station keeps the default text. It is not a failure: `PollerHealth.Idle` marks the time it went
+  plain stream's notes (`<` and `>` dropped, at most 280 characters), and its own picture: its logo link, else its Finn
+  scene (card P2a). A failing station keeps the default text. It is not a failure: `PollerHealth.Idle` marks the time it went
   idle (`IdleSinceUtc`) and leaves `Reachable` and the last success and error as they were, no warning streak starts,
   and nothing is logged beyond one Information line when a station stops being needed ("is idle") and one when it is
   needed again ("is in use"); stations idle from the start log nothing.
@@ -432,8 +432,8 @@ Health shows `LastFetchSeconds`, and one Information line per streak says when t
 phase alone took longer than the poll interval (the items then update less often than set). The streak ends only when
 a fetch phase takes less than 80 % of the interval (`SlowFetchEndRatio`), so a list that jitters around the interval
 does not log a line every few polls. With polling off, or with no
-SUB/WAVE station listed, the loop checks again every 30 s and the SUB/WAVE items get the default text and the
-embedded logo.
+SUB/WAVE station listed, the loop checks again every 30 s and the SUB/WAVE items get the default text and their own
+picture (logo link or Finn scene).
 
 **State per station, keyed by (station id, origin) (cards 17 and L4).** Everything cached from a station is kept
 under its `StationKey`: the station id and its origin, `StationUrls.Origin(baseUrl)` (the parsed base URL in full,
@@ -623,34 +623,57 @@ that costs was checked in the 12.3 source rather than assumed from card 7:
 - The cost is bounded by renames, not by tracks: card 7's reason to leave `Album` alone was a value that changes every
   track. A station rename is an admin action.
 
+## Finn scenes (card P2a)
+
+Nine square pictures of Finn (`Assets/scenes/finn-<name>.jpg`, 512×512 JPEG at quality 80, about 373 KB together, from
+the brand kit's 1024 px scenes) are every station's own picture when it has no logo link: `StationScenes.Names` (dj,
+drums, synth, openmic, lounge, crates, campfire, transistor, underwater). A station keeps one in
+`StationDefinition.LogoScene`.
+
+- The configuration page gives a new station a random scene that no other listed station holds (any other once all
+  nine are taken), and "Another scene" re-rolls the same way. The page reads the scenes through the anonymous
+  `GET Jellywave/Scenes/{name}` (an image tag cannot send the session token; only the nine names answer, 404 otherwise).
+- `StationScenes.AssignMissing` gives every station without a known scene one no other station holds, in list order,
+  starting from the scene a SHA-256 of its id points at (the id alone once all nine are taken). It runs on a fresh
+  install (before the first save), after a 0.4.x migration (in that save, so the 0.4.x file stays the one previous
+  copy), at the start (in `Plugin.FixStationsAtStart`, the same save as the public-id rekey; scenes alone do not move
+  `LastChangedUtc`, since no item's media changes), and on every page save. `StationScenes.For` answers the same scene
+  for a station that somehow has none in memory.
+- A station's source is read from the fields, not stored apart: a logo link when `LogoUrl` is set, else the scene. The
+  page clears `LogoUrl` when the admin picks "Finn scene", and keeps the scene when a link is chosen. An older version
+  reads the same `LogoUrl` and ignores `LogoScene`.
+
 ## Station logos (card L2)
 
 Plain streams' items get their Primary image from `StationLogos`, which the poller runs on every poll for every listed
-plain stream (also while now playing is off); every SUB/WAVE item gets its cover or the embedded logo from
-`LiveItemArtwork` since card L4. The poller also resets a stream's overview to the default text, since Jellyfin applies
+plain stream (also while now playing is off); every SUB/WAVE item gets its track cover from `LiveItemArtwork` since card
+L4, and since card P2a its own picture from `StationLogos` whenever there is no cover (idle, no art, cover art off,
+unreachable): `LiveItemArtwork.ApplyAsync` only records `LogoKey` then, and the poller asks `StationLogos`. A saved cover
+makes the poller `Forget` the station in `StationLogos`, so its picture is saved again when the cover goes. Both kinds
+follow the rules below; "the Finn scene" is the station's `LogoScene` (see "Finn scenes"). The poller also resets a stream's overview to the default text, since Jellyfin applies
 a channel item's overview only when it creates it (an id that was a SUB/WAVE station would keep its last line):
 
-- A plain stream with a `LogoUrl` gets that image, downloaded by the plugin through `StationClient.GetLogoAsync`: the
+- A station (either kind since card P2a) with a `LogoUrl` gets that image, downloaded by the plugin through `StationClient.GetLogoAsync`: the
   plugin's no-redirect client, the 8 s budget, 4 MB, a declared type that is missing or `image/*`, and bytes that
   `ImageSniffer` accepts (JPEG, PNG, GIF or WebP, at most 4096 px a side). The sniffed type is what is saved. It is
   saved with `IProviderManager.SaveImage` and written with `UpdateItemAsync(..., ImageUpdate)`, the cover path. Never
   through `ChannelItemInfo.ImageUrl` (see "The station items").
 - The logo URL must pass the plain-stream whole-URL rule (`StationUrls.TryParseLogoUrl`: http or https, a host, no
-  userinfo, no fragment; a query allowed). A blank or refused one never makes a request; the item gets the embedded
-  logo, and a refused one logs one Warning that names the station and the fixed reason.
+  userinfo, no fragment; a query allowed). A blank or refused one never makes a request; the item gets its Finn
+  scene, and a refused one logs one Warning that names the station and the fixed reason.
 - A logo that fails (unreachable, a redirect, a non-image type, oversize, unknown bytes) is remembered by its key
-  for `FailedLogoRetry` (30 minutes, an injected `TimeProvider`, the card 17 pattern); meanwhile the item shows the
-  embedded logo and the logo is not asked for. One Warning per station and streak names the station, never the URL; the
+  for `FailedLogoRetry` (30 minutes, an injected `TimeProvider`, the card 17 pattern); meanwhile the item shows its
+  Finn scene and the logo is not asked for. One Warning per station and streak names the station, never the URL; the
   streak is the logo key plus the kind of problem, so a URL that is fixed and later broken again warns again.
 - A downloaded logo whose save fails (metadata folder not writable, disk full) joins the same negative cache, so it is
   not downloaded again every poll; the error is logged once per station and streak.
 - One poll starts at most `MaxDownloadsPerPoll` (2) logo downloads; the rest wait for the next poll, and an item with no
-  image gets the embedded logo meanwhile, so no card is blank (an applied embedded logo does not stop the later
-  download). What is remembered for a station (applied logo, warning and save-error streaks) is dropped once it is no
+  image gets its Finn scene meanwhile, so no card is blank (an applied scene does not stop the later download). What is remembered for a station (applied logo, warning and save-error streaks) is dropped once it is no
   longer listed. Each download is
   bounded by the client (8 s for the headers, 8 s for the body), so logos delay the next now-playing poll by at most
   about 32 s however many stations there are. Every SUB/WAVE station's feed and cover are fetched before any logo.
-- The key is the station id, its kind and its trimmed logo URL. The poller reads the item first (it may not exist
+- The key is the station id, its kind, its trimmed logo URL and its Finn scene (card P2a), so a new link or a new scene
+  is saved at the next poll. The poller reads the item first (it may not exist
   yet; no download then), and downloads only when the key differs from the one last applied to that station's item
   or the item has no Primary image (a re-save by Jellyfin dropped it); after a download it reads the item again, so
   the instance written is held for milliseconds. What `StationLogos` remembers is dropped for every id that is not a
@@ -1860,7 +1883,7 @@ order (`SortOrder`, list order breaking ties), disabled and refused ones include
 | `Reachable`, `LastSuccessUtc`, `LastErrorUtc`, `LastError` | a listed SUB/WAVE station's poll health under its current key (empty right after its URL changed); card L14: "Reload status" records here too |
 | `IdleSinceUtc` | card L14: since when the poller has left a listed SUB/WAVE station idle (nobody plays it or has its page open), null while it is asked; a success or error after it came from "Reload status" |
 | `Cover` | a listed SUB/WAVE station's applied image: a cover id, `logo`, or null |
-| `Logo` | a listed plain stream's logo: `own` (applied), `embedded` (no logo URL), `deferred` (waiting for its download), `failed` (a refused URL, or a failed download or save waiting `FailedLogoRetry`) |
+| `Logo` | a listed plain stream's logo: `own` (applied), `embedded` (no logo URL: its Finn scene, card P2a), `deferred` (waiting for its download), `failed` (a refused URL, or a failed download or save waiting `FailedLogoRetry`) |
 | `LastReadOutcome`, `LastReadUtc` | card L13: a listed plain stream's last title read, from `StationTitles.LastRead` (memory, since the last restart): `Answered`, `Moved` or `NoAnswer`, and when; null when it was not read (nobody played it with "Show what's playing" on, an HLS stream, a URL changed since) |
 
 A station refused as a duplicate gets no poll fields, so it never shows the health of the station that holds its id.
@@ -2118,7 +2141,7 @@ being the station id, and its `/Audio/{id}/stream` answers without sign-in (no `
 station id that is the same on every install (the 0.4.x migration's `live`, the five fixed ids the starters had before
 0.5.0.0) therefore lets anyone who knows the tile name compute a playable item id. `StationIds.KnownPublicIds` lists those
 six. Once, at startup, after the load, the migration or the fresh install and before `Plugin.Instance` is published,
-`Plugin.RekeyPublicIds` gives every station whose id is in the list a new random id (`StationIds.NewId`; stations that
+`Plugin.FixStationsAtStart` (card P2a: it also gives stations without a Finn scene one, in the same save) gives every station whose id is in the list a new random id (`StationIds.NewId`; stations that
 shared one public id, a refused duplicate, share its one new id, so the duplicate stays refused). Like every change it
 is written before it takes effect (card R1): a copy is re-keyed, its change time stamped, saved through the settings
 writer, then put in effect. While the plugin may not save on its own (`RunningOnDefaults`, `RunningUnsaved`) the copy is
@@ -2165,7 +2188,7 @@ referencing 12.3.0.0. They and every other release before 0.5.0.0 (0.1.0.0 to 0.
 **Images.** The catalog image is `Assets/banner.png` (1280×720, the brand sheet's "panel" banner): `manifest.json`'s
 `imageUrl` points at it on `main`, and `build.sh` copies it into the zip as `thumb.png`. It is not embedded; the tile
 is the embedded `Assets/tile.png` (the same banner at 960×540, see "The tile") and the stations' own fallback
-picture the embedded `Assets/logo.png`. Jellyfin 12.4 draws plugin images in wide
+pictures the embedded Finn scenes (see "Finn scenes"). Jellyfin 12.4 draws plugin images in wide
 cards cropped to fill (jellyfin-web: a fixed 240 px card height, the width from the grid), about 16:9 at desktop
 widths, so the banner is 16:9; at other widths a little is cropped from the sides or from top and bottom. How Jellyfin
 takes the image (source read at tag v12.4, `PluginManager.PopulateManifest`/`ReconcileManifest`,

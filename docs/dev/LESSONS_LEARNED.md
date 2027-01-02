@@ -733,3 +733,17 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - **A registration test must pick the constructor DI picks.** `LiveItemArtwork` has two public constructors, the DI one and a
   delegate one for tests. A registration test has to pick the one DI can build (no delegate parameters), not
   `Single(c => c.IsPublic)`.
+
+## Finn scenes (card P2a, 2027-01-02)
+
+- **Save-count tests guard more than counts.** Two settings-safety tests failed when a second start-up save appeared.
+  The real bug behind it was that the 0.4.x file would no longer be the one previous copy. Fold new start-up changes
+  into an existing save instead of adding one.
+- **Read a setting's meaning from existing fields before adding a mode field.** "A link when `LogoUrl` is set, else the
+  scene" needed no migration and keeps older versions reading the same file. A separate `LogoSource` would have needed
+  both.
+- **A headless screenshot can catch an image mid-load.** The first KEXP screenshot showed alt text. Waiting and reading
+  `naturalWidth` showed the image was fine. It still pointed at a real gap (a link the admin's browser cannot load),
+  now handled on the page.
+- **When tests come after the code, prove them with mutations.** Four one-line breaks, each caught by a new test, are
+  the evidence that red first would have given.

@@ -110,7 +110,7 @@ Check reads headers, a playlist's text or a SUB/WAVE station's status. It never 
 |---|---|---|
 | Name | all | The item is called `<name> — Live`. Blank: a plain stream is named after its host, a SUB/WAVE station "SUB/WAVE" |
 | Description | SUB/WAVE | Filled by Check. The item shows it while nobody listens |
-| Logo URL | plain | One still JPEG, PNG, GIF or WebP, at most 4 MB and 4096 px, downloaded by the server. Blank: the Jellywave logo |
+| Logo | all | **Finn scene**: one of nine pictures of Finn, picked at random so stations don't share one; **🔀 Another scene** picks again. **Link**: one still JPEG, PNG, GIF or WebP, at most 4 MB and 4096 px, downloaded by the server; if it fails, the scene shows. A SUB/WAVE station shows it while idle or when a track has no cover |
 | Genre | plain | At most 60 characters, shown in the station page header |
 | Notes | all | Plain text, at most 280 characters. Shown in the header; a plain stream's notes are also its item description (without `<` and `>`) |
 | Website | plain | An `http(s)://` link in the header, opened in a new tab; the server never visits it. Left out if it has `user:password@` or is over 2048 characters. Non-Latin hosts show as `xn--…` |
@@ -248,12 +248,13 @@ The file must be a regular file in a folder Jellyfin can write to. A single-file
 
 - **SUB/WAVE stations.** On each update the server asks each station that someone needs what is on air, writes
   the track, DJ, show and what's next into the item's description, and sets the track's cover as its picture. No
-  art, or no answer: the Jellywave logo. If a track has no art, the server asks again after 30 minutes.
+  art, or no answer: the station's logo (its link, else its Finn scene). If a track has no art, the server asks
+  again after 30 minutes.
 - **Only while someone listens.** A SUB/WAVE station is asked only while a user who can see the tile plays it
   (paused counts) and for 30 seconds after, or while someone had its station page open in the last minute. An
-  idle station gets no automatic requests (Reload status still asks it once), and its item shows the logo and
+  idle station gets no automatic requests (Reload status still asks it once), and its item shows its logo and
   its Description, else its Notes, else the default text. Pressing play or opening its page asks at once.
-- **Plain streams** show their logo (or the Jellywave logo) and their notes as the description. With plain stream
+- **Plain streams** show their logo (their link, else their Finn scene) and their notes as the description. With plain stream
   covers on, a played stream that sends a picture shows it, one update behind the title.
 - **Titles for plain streams.** Most Icecast and Shoutcast streams send the current title inside the stream
   (usually "Artist - Title"). While someone plays a plain stream, the server reads it every 15 seconds: it opens
@@ -409,7 +410,7 @@ Check → Use it → Check → Apply to list, then Save.
 
 **A logo or cover doesn't show.** One still JPEG, PNG, GIF or WebP, at most 4 MB and 4096 px. Animated images
 are refused (a small file can hold hundreds of frames for Jellyfin to decode), and so is a JPEG with more than
-100 scans. A refused cover shows the station's logo instead (a plain stream's own, else the Jellywave logo); a
+100 scans. A refused cover shows the station's logo instead (its link, else its Finn scene); a
 refused logo shows "⚠ logo failed; retried within 30 min". For plain stream covers, also see
 [plain stream covers](#plain-stream-covers).
 

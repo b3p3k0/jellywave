@@ -4299,3 +4299,27 @@ The harness covers the upload flow and the error text.
 - An upload route is a new write path. It is admin-only, size-capped, sniffed, and writes only under `logos/` with
   names built from a validated id.
 - Rollback: revert the PR. An older version ignores the new settings fields. Stations with a link keep `LogoUrl`.
+- **P2a DA record (MI, 2027-01-02).**
+  - Built: the nine scenes at 512 px JPEG quality 80 (373 KB, `Assets/scenes/`), `StationScenes`,
+    `StationDefinition.LogoScene`, `StationLogos` for both kinds (a link, else the scene), `LiveItemArtwork` recording
+    `LogoKey` while the poller asks `StationLogos`, the anonymous `GET Jellywave/Scenes/{name}`, and layout A on the
+    settings page for both kinds. `logo.png` and `OpenLogoStream` are removed. The DLL went from 877 KB to 1230 KB.
+  - Deviation 1: no `LogoSource` field. The source is read from the fields (a link when `LogoUrl` is set, else the
+    scene; P2b adds the upload fingerprint first). So no source migration, and older versions read `LogoUrl` as before.
+  - Deviation 2: Upload is left out of the switch until P2b, with no disabled "coming" button.
+  - Deviation 3: the server-side tests came after the code (red first was not kept). To make up for it, four mutations
+    were checked, and each failed a new test: no `Forget` after a cover, scenes ignoring the used set, `For` ignoring
+    the stored scene, a page save without `AssignMissing`.
+  - Found by the existing save-count tests: a second start-up save would have replaced the 0.4.x file as the previous
+    copy. Scenes now go into the migration's own save. `Plugin.FixStationsAtStart` (formerly `RekeyPublicIds`)
+    assigns scenes in the rekey's save, and scenes alone do not move `LastChangedUtc`.
+  - Added on the page after the live look: a link the admin's browser cannot load previews as the scene, with a line
+    saying the server fetches it on its own.
+  - Tests: 1711 of 1711 (17 new: `StationScenesTests` 15, two plugin-level ones in `StationRekeyTests`), and 36
+    existing ones updated for the new behaviour (the fallback is a JPEG scene now, a SUB/WAVE link is used, a restart
+    with a pre-scene file saves once). Page harness 773 (16 new P2a checks), station page 769. Build 0 warnings,
+    `check-manifest.sh` printed only "ok" lines.
+  - 8100 (DLL md5 `b750b673…`, settings file from before scenes): the first start gave the five stations five
+    different scenes in one save. The four plain streams kept their links. The idle SUB/WAVE demo's picture is now
+    byte for byte `finn-synth.jpg`, and its old `poster.png` is gone (card C4's delete). The real settings page matches
+    mockup A for adding, a link (KEXP) and a SUB/WAVE station (screenshots `real-*.png` beside the mockup).
