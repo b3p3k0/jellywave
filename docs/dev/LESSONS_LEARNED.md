@@ -720,3 +720,16 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   headless. Only the cached headless shell does not.
 - **`optipng` does almost nothing for flat illustration PNGs** (246.5 KB down to 246.5 KB). The size comes from the
   resolution: 960×540 instead of 1280×720.
+
+## The station cover race (card C4, 2027-01-02)
+
+- **Know which copy of an item a request reads.** The gap existed because the image endpoint and the poller never
+  share an item object: `LibraryManager.RegisterItem` caches only folders, videos, Live TV channels and music artists,
+  so an audio item's picture request reads the database row, and the poller's copy comes fresh from an item query.
+  That one fact explained both the 8 ms window and why the error stopped as soon as the item was saved.
+- **Reproduce a timing bug as an ordering check, not a race.** A soak can't reliably hit a one-in-40 window in
+  minutes. A `FakeLibrary.OnUpdate` hook that asks "does the old file exist right now?" at the moment the item is
+  saved failed every time on the old wiring and passed on the fix.
+- **A library fake's constructor picker needs care.** `LiveItemArtwork` has two public constructors, the DI one and a
+  delegate one for tests. A registration test has to pick the one DI can build (no delegate parameters), not
+  `Single(c => c.IsPublic)`.

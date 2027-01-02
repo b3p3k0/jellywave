@@ -4131,3 +4131,16 @@ order of image writes for every station item). Branch `cover-race` off main 3c1f
 - **Git steps.** This card (`docs:`) with the #28 merge record; `test:`/`fix:`/`docs:` staged by name; RA, fix round,
   MI acceptance; PR text for HI; push on HI's word; HI squash-merges; MI hands HI the prune and branch delete
   commands.
+- **DA record (MI, 2027-01-02).** `fix:` 80e291c, `test:` 1bf40c0, then `docs:`.
+  - `ItemImageSwap` as planned. `NowPlayingService` calls `DeleteReplaced` after both `UpdateItemAsync` calls. The DI
+    constructors of `LiveItemArtwork`, `StationLogos` and `StreamCovers` take `ItemImageSwap` in place of
+    `IProviderManager`.
+  - Tests: 11 new in `ItemImageSwapTests` (7 swap cases, 1 through the real poller, 4 registration cases for the
+    poller and the three savers). Red first against a pass-through stub: 5 failed. The poller test failed with the
+    old file already gone at `UpdateItemAsync`. Then green: 1691 of 1691. Build 0 warnings, node harnesses 757 and
+    769, `build.sh`, and `check-manifest.sh` printed only "ok" lines.
+  - 8100 soak, 15 minutes (DLL md5 `c9b9339f…`): the SUB/WAVE demo was kept needed through `Jellywave/Feed`, and its
+    picture was requested every 20 ms. 40,224 requests, 0 failures, 7 cover changes including a PNG to JPEG one
+    under load. No "Deleting previous image" for station items. The item folder holds only `poster.jpg`.
+  - No before-fix soak: a one-in-40 window is not reliably hit in minutes. The poller test reproduces the order
+    exactly.

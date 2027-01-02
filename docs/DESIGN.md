@@ -464,9 +464,18 @@ the fetch phase, as before.
 
 Cover art (`LiveItemArtwork`, config `CoverArtEnabled`, default on): Jellyfin applies a
 channel item's `ImageUrl` only when it creates the item, so the poller saves the image
-itself with `IProviderManager.SaveImage(item, stream, mimeType, Primary, ...)`. That writes a
-file under the item's metadata folder, deletes the previous one, and stamps the image's
-`DateModified`, which is what the client-facing image tag hashes, so clients refetch. The
+itself with `IProviderManager.SaveImage(item, stream, mimeType, Primary, ...)`, through `ItemImageSwap` (card C4).
+That writes a file under the item's metadata folder and stamps the image's `DateModified`, which is what the
+client-facing image tag hashes, so clients refetch. Jellyfin names the file after its type (`poster.jpg`,
+`poster.png`). On its own, `ImageSaver` deletes the previous file the moment a picture of another type is written,
+while the database still points at it until the poller's `UpdateItemAsync`. Audio items are never kept in
+`LibraryManager`'s memory cache (`RegisterItem` skips them), so every image request reads that row, and one landing
+in the gap failed with "Could not find file …/poster.png" (the test host saw 9 in 358 type changes).
+`ItemImageSwap.SaveAsync` takes the current Primary entry off the poller's own copy of the item first (a fresh copy
+from an item query, seen by nobody until it is saved), so `ImageSaver` has nothing to delete, and remembers the old
+path. `DeleteReplaced` runs after `UpdateItemAsync` and deletes it: only a file in the current picture's folder,
+never the current one. A failed picture save restores the entry. A failed item save deletes nothing, because the
+database still points at the old file. The plain streams' covers and logos save the same way. The
 station answers 502 with an empty body when a track has no art; then, and when cover art is
 off, polling is off, or the station is unreachable, the logo is saved instead so the item
 never shows a blank. A cover the station has no art for is remembered by origin and id for
