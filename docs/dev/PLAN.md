@@ -4099,3 +4099,35 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
     page check did not run; after deleting the file it registered again.
   - Nits: the DESIGN paragraph was split and now names its section; the visibility test's name and summary say what
     it covers.
+- **Merged by HI as PR #28 (squash 3c1f641, 2027-01-02).** CI green. Branch deleted on GitHub.
+
+## Card C4: the station cover race, "Could not find file …/poster.png" (2027-01-02)
+
+Role: PA (MI), plan approved by HI 2027-01-02; DA (MI); a separate RA; acceptance by MI. Track: full process (the
+order of image writes for every station item). Branch `cover-race` off main 3c1f641.
+
+- **Cause.** Jellyfin names an item's Primary image file after its type (`poster.jpg`, `poster.png`). When a new cover
+  has another type, `ImageSaver.SaveImage` writes the new file and deletes the old one at once; the database still
+  points at the old file until the plugin's `UpdateItemAsync` a few milliseconds later. Audio items are never kept in
+  `LibraryManager`'s memory cache (`RegisterItem` skips them), so every image request reads the database row. A
+  request in the gap gets HTTP 500 and an `[ERR] Could not find file …/poster.png` line; the client shows a blank
+  cover until it refreshes.
+- **Evidence (test host, read-only, 2026-12-26 to 2027-01-02).** 1019 cover updates, 358 type changes ("Deleting
+  previous image"), 9 hits, the latest 8 ms after the delete. No other image errors.
+- **Fix.** `Services/ItemImageSwap.cs`: `SaveAsync` removes the current Primary entry from the plugin's own (fresh,
+  unshared) copy of the item before `IProviderManager.SaveImage`, so `ImageSaver` deletes nothing, and remembers the
+  old path per item instance; on a failed save the entry is put back. `DeleteReplaced` runs after the item is saved
+  and deletes remembered paths that are not the current one and sit in its folder. `LiveItemArtwork`, `StreamCovers`
+  and `StationLogos` save through it (DI constructors only); `NowPlayingService` calls `DeleteReplaced` after each
+  `UpdateItemAsync` with an image update. `TileImageRefresh` keeps plain `SaveImage` (always `poster.png`, once).
+- **Tests first.** `ItemImageSwapTests` with an `ImageSaver`-like fake (type change, same type, failed save, no delete
+  after a failed item save, cover then logo, a path outside the folder) and a poller test through the SUB/WAVE path
+  (`FakeLibrary.OnUpdate`: the old file exists when the item is saved, and is gone after). Red before the code.
+- **Verification.** Build (0 warnings), tests, node harnesses, `build.sh`, `check-manifest.sh`. 8100 smoke check
+  (about 15 minutes, a tight image request loop through track changes). Test host soak after HI's deploy: no "Could
+  not find file", no "Deleting previous image" for station items, covers still change, one `poster.*` per item folder.
+- **Risks.** A crash between the item save and the delete leaves one stray old file (removed at the next type
+  change). Rollback: revert the PR.
+- **Git steps.** This card (`docs:`) with the #28 merge record; `test:`/`fix:`/`docs:` staged by name; RA, fix round,
+  MI acceptance; PR text for HI; push on HI's word; HI squash-merges; MI hands HI the prune and branch delete
+  commands.
