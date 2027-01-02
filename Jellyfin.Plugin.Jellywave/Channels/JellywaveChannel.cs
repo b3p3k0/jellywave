@@ -43,6 +43,7 @@ public class JellywaveChannel : IChannel
     private const string FallbackStationName = ConfigMigration.LegacyFallbackTileName;
     private const string ItemNameSuffix = " — Live";
     private const string LogoResourceName = "Jellyfin.Plugin.Jellywave.Assets.logo.png";
+    private const string TileResourceName = "Jellyfin.Plugin.Jellywave.Assets.tile.png";
     private const string ListenPagePath = "listen";
     private const int BitsPerKilobit = 1000;
 
@@ -223,10 +224,10 @@ public class JellywaveChannel : IChannel
             return Task.FromResult(new DynamicImageResponse { HasImage = false });
         }
 
-        var stream = OpenLogoStream();
+        var stream = OpenTileStream();
         if (stream is null)
         {
-            _logger.LogError("Embedded logo resource {Resource} is missing from the assembly", LogoResourceName);
+            _logger.LogError("Embedded tile resource {Resource} is missing from the assembly", TileResourceName);
             return Task.FromResult(new DynamicImageResponse { HasImage = false });
         }
 
@@ -246,6 +247,12 @@ public class JellywaveChannel : IChannel
     /// </summary>
     /// <returns>The stream, or null when the resource is missing from the assembly.</returns>
     public static Stream? OpenLogoStream() => typeof(JellywaveChannel).Assembly.GetManifestResourceStream(LogoResourceName);
+
+    /// <summary>
+    /// Opens the embedded tile picture (PNG, 16:9): the tile's Primary image in My Media (card T1).
+    /// </summary>
+    /// <returns>The stream, or null when the resource is missing from the assembly.</returns>
+    public static Stream? OpenTileStream() => typeof(JellywaveChannel).Assembly.GetManifestResourceStream(TileResourceName);
 
     private static int PositiveOr(int value, int fallback) => value > 0 ? value : fallback;
 

@@ -52,6 +52,8 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<NowPlayingState>();
         serviceCollection.AddSingleton<LiveItemArtwork>();
         serviceCollection.AddSingleton<StationLogos>();
+        // The startup tile picture check (card T1); Jellyfin finds TileImageStartupTask itself, as it finds WebUiStartupTask.
+        serviceCollection.AddSingleton<TileImageRefresh>();
         serviceCollection.AddSingleton<StreamCovers>();
         serviceCollection.AddSingleton<PollerHealth>();
         serviceCollection.AddSingleton<LiveItemFinder>();
