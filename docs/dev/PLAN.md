@@ -4062,3 +4062,16 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
     the picture only when the channel has none.
   - Test host, read-only: its tile is a custom "RADIO" picture from 2026-10-28 (`d63cf382…`), not the wave, so the
     check leaves it (HI decision 2). After the deploy it keeps "RADIO" unless HI deletes that picture.
+- **RA (separate agent, Charter and Review SOP loaded in full, 2027-01-02).** Verdict: accept with nits, no code
+  defects. It checked the Jellyfin source claims, the DI deviation, and that every tag v0.1.0.0–v0.5.0.0 shipped the
+  pinned wave.
+  - R1 (required): the settings page still said "The My Media tile always shows the logo" (`configPage.html`, pinned
+    by `configPage.test.js`). It now says the tile shows the Jellywave banner.
+  - S1: hash only a picture of the wave's length (`ShippedWaveLength`, 30,831 bytes).
+  - N1: the remote test's comment now says it pins the behaviour only.
+  - N2: a stop before the save is tested.
+  - N3: the null parent is explained in a comment.
+  - Fix round bbc9e7e: build 0 warnings, 1678 of 1678 tests, node harnesses 757 and 769.
+  - 8100 re-checked with the fixed build (DLL md5 `b69c8497…`): the wave is swapped, and a custom picture is kept.
+- **Accepted by MI, 2027-01-02.** Next: the test host deploy and device check (HI), the PR text for HI's approval,
+  then push and merge (HI).
