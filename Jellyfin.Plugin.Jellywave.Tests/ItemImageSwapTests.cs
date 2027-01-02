@@ -258,16 +258,16 @@ public sealed class ItemImageSwapTests : IDisposable
     [Fact]
     public async Task Through_the_poller_a_plain_stream_s_old_file_exists_when_the_item_is_saved_and_goes_after()
     {
-        // A plain stream without a logo URL gets the embedded logo (PNG) while its item shows a JPEG: a type change on
-        // the plain-stream path (RA R1: the delete after that path's UpdateItemAsync).
+        // A plain stream without a logo URL gets its Finn scene (JPEG) while its item still shows a PNG (the old wave): a
+        // type change on the plain-stream path (RA R1: the delete after that path's UpdateItemAsync).
         var library = FakeLibrary.Create();
         var channel = new Channel { Id = library.IdFor("Channel " + Station, typeof(Channel)), Name = Station };
         library.Items[channel.Id] = channel;
-        File.WriteAllBytes(Poster("jpg"), [1, 2, 3]);
-        var item = new Audio { ExternalId = "plain", ImageInfos = [new ItemImageInfo { Path = Poster("jpg"), Type = ImageType.Primary }] };
+        File.WriteAllBytes(Poster("png"), [1, 2, 3]);
+        var item = new Audio { ExternalId = "plain", ImageInfos = [new ItemImageInfo { Path = Poster("png"), Type = ImageType.Primary }] };
         library.ListedItems.Add(item);
         var existedAtSave = new List<bool>();
-        library.OnUpdate = _ => existedAtSave.Add(File.Exists(Poster("jpg")));
+        library.OnUpdate = _ => existedAtSave.Add(File.Exists(Poster("png")));
         var saver = new ImageSaverLike(_folder);
         var swap = new ItemImageSwap(saver.SaveAsync, NullLogger<ItemImageSwap>.Instance);
         var client = new StationClient(new StubFactory(new StationStub()));
@@ -296,8 +296,8 @@ public sealed class ItemImageSwapTests : IDisposable
 
         Assert.Equal(1, saver.Saves);
         Assert.Equal([true], existedAtSave);
-        Assert.False(File.Exists(Poster("jpg")));
-        Assert.True(File.Exists(Poster("png")));
+        Assert.False(File.Exists(Poster("png")));
+        Assert.True(File.Exists(Poster("jpg")));
     }
 
     [Fact]

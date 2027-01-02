@@ -219,7 +219,7 @@ public class NowPlayingPollTests
         }
 
         Assert.Single(server.Stations.Seen, r => r == HostA + "/api/cover/cov1");
-        Assert.Equal(new[] { "image/png" }, server.ImagesSaved);
+        Assert.Equal(new[] { "image/jpeg" }, server.ImagesSaved);
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class NowPlayingPollTests
         Assert.Null(server.Now.Feed);
         Assert.Null(server.Now.StationState);
         Assert.Equal(JellywaveChannel.DefaultOverview, server.LiveItem.Overview);
-        Assert.Equal(new[] { "image/jpeg", "image/png" }, server.ImagesSaved);
+        Assert.Equal(new[] { "image/jpeg", "image/jpeg" }, server.ImagesSaved);
     }
 
     [Fact]
@@ -285,7 +285,7 @@ public class NowPlayingPollTests
         await server.PollAsync();
 
         Assert.StartsWith("Now playing: Artist B – Song B", server.LiveItem.Overview, StringComparison.Ordinal);
-        Assert.Equal(new[] { "image/jpeg", "image/png" }, server.ImagesSaved);
+        Assert.Equal(new[] { "image/jpeg", "image/jpeg" }, server.ImagesSaved);
         Assert.Equal(LiveItemArtwork.LogoKey, server.Artwork.Applied("live"));
     }
 

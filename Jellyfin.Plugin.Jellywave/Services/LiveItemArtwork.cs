@@ -29,7 +29,7 @@ namespace Jellyfin.Plugin.Jellywave.Services;
 public sealed class LiveItemArtwork
 {
     /// <summary>
-    /// Marker for "the embedded logo is the current image" in <see cref="Applied"/>.
+    /// Marker for "the station's own picture (its logo or Finn scene) is the current image" in <see cref="Applied"/>.
     /// </summary>
     public const string LogoKey = "logo";
 
@@ -85,7 +85,8 @@ public sealed class LiveItemArtwork
     }
 
     /// <summary>
-    /// Gets what a station's item should show when there is no cover to try: the embedded logo.
+    /// Gets what a station's item should show when there is no cover to try: the station's own picture (its logo or Finn
+    /// scene), which <see cref="StationLogos"/> saves (card P2a).
     /// </summary>
     /// <param name="stationId">The station id.</param>
     /// <returns>The prepared logo.</returns>
@@ -227,26 +228,22 @@ public sealed class LiveItemArtwork
                 _applied.Remove(prepared.StationId);
                 return false;
             }
+
+            if (string.Equals(prepared.Key, LogoKey, StringComparison.Ordinal))
+            {
+                // Card P2a: the station's own picture (its logo or Finn scene) is StationLogos's job; the poller saves it.
+                // Recorded here so a cover that comes back afterwards is saved again.
+                _applied[prepared.StationId] = (LogoKey, null);
+                return false;
+            }
         }
 
         // CancellationToken.None on purpose: Jellyfin 12.3's ImageSaver.SaveImageToLocation (ImageSaver.cs:277-303) opens
         // the target with FileMode.Create before it observes the token, so a stop in the middle of a save would leave a truncated image.
         // A save is local and short: the poll's token is checked before it starts and again by the caller's write after it.
         cancellationToken.ThrowIfCancellationRequested();
-        if (prepared.Image is null)
+        using (var stream = prepared.Image!.OpenStream())
         {
-            using var logo = JellywaveChannel.OpenLogoStream();
-            if (logo is null)
-            {
-                _logger.LogError("Embedded logo resource is missing from the assembly; the item keeps its current image");
-                return false;
-            }
-
-            await _saveImage(item, logo, "image/png", CancellationToken.None).ConfigureAwait(false);
-        }
-        else
-        {
-            using var stream = prepared.Image.OpenStream();
             await _saveImage(item, stream, prepared.Image.MimeType, CancellationToken.None).ConfigureAwait(false);
         }
 

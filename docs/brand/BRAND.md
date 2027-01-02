@@ -12,6 +12,7 @@ cutout, the icon sizes, the scenes and the scripts that draw them) is kept outsi
 |---|---|---|
 | `../../Jellyfin.Plugin.Jellywave/Assets/banner.png` | 1280×720 | The plugin catalog and Dashboard → Plugins (the manifest's `imageUrl`), and the release zip's `thumb.png` |
 | `../../Jellyfin.Plugin.Jellywave/Assets/tile.png` | 960×540 | The Live Radio tile in My Media (embedded in the plugin): the banner, scaled down |
+| `../../Jellyfin.Plugin.Jellywave/Assets/scenes/finn-*.jpg` | 512×512 | Nine scenes (dj, drums, synth, open mic, lounge, crates, campfire, transistor, underwater), each station's picture when it has no logo link (embedded, JPEG quality 80, about 373 KB together; the 1024 px originals stay in the kit) |
 | `header-strip.png` | 2400×240 | The top of the README |
 | `social-card.png` | 1280×640 | GitHub repo → Settings → General → Social preview (uploaded by hand) |
 

@@ -127,5 +127,6 @@ internal static class StationRouteAllowList
         ("RequestOutcome.LostTrack(String)", "the fixed 'lost track' answer", []),
         ("WebUiStartupTask.get_Status()", "the injection status for the admin WebUi route, set at startup from the web client's files", []),
         ("WebUiTransforms.AssetVersion()", "the embedded assets' content hash for the ETag", []),
+        ("StationScenes.Open(String)", "an embedded Finn scene, one of nine fixed names, for the Scenes route (card P2a)", []),
     ];
 }

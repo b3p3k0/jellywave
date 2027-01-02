@@ -4155,3 +4155,195 @@ order of image writes for every station item). Branch `cover-race` off main 3c1f
   - Build 0 warnings, 1692 of 1692 tests.
 - **Accepted by MI, 2027-01-02.** Next: the test host deploy and the Do / Look at / Expected table (HI), a soak
   reading after about a day (MI, read-only), the PR text for HI's approval, then push and merge (HI).
+- **Device check (HI, 2027-01-02): all steps pass.** Covers change with each track in the web client, on the station
+  page, on the Galaxy Tab S6 Lite and on the Pixel 9; plain streams keep their logos. HI chose to open the PR before the
+  one-day soak.
+- **Merged by HI as PR #29 (squash dbe1fea, 2027-01-02).** CI green. Branch deleted on GitHub. The one-day test host
+  soak reading is still due (after 2027-01-03 16:00 UTC) and is recorded here when done.
+
+## Branding, piece 2: Finn scenes for every station, and an upload option (cards P2a and P2b, 2027-01-02)
+
+Role: AA (four HI decisions, each from a mockup or a table), then PA (MI); plan approved by HI 2027-01-02. DA (MI) per
+card, a separate RA per card, acceptance by MI. Track: full process. P2a on branch `station-scenes` off main dbe1fea.
+
+## Context
+
+Stations without a picture of their own show the old SUB/WAVE wave (`Assets/logo.png`). That covers plain streams
+without a logo URL or with a failed one, and every SUB/WAVE station that is idle, has cover art off, or plays a track
+without art. HI wants the brand kit's nine square Finn scenes in its place, assigned at random, and admins able to
+upload a logo as well as link one.
+
+**HI decisions (2027-01-02).** Each was picked from a mockup or a table.
+1. **Layout A**: a thumbnail plus a switch, *Finn scene / Link / Upload*. Under the switch: "🔀 Another scene", the
+   URL box, or "Choose image…". Mockup: `~/DEV/jellywave-brand/mockups/station-logo/index.html`.
+2. **Every station**: SUB/WAVE and plain streams both get the field, and a scene replaces the wave everywhere. For
+   SUB/WAVE it is the picture shown when the station is idle or a track has no cover.
+3. **Stored random, avoiding repeats**: a new station gets a random scene no other station uses (until all nine are
+   taken), saved with the station. Existing stations are given one once, at the first start after the update.
+4. **Uploads kept next to the settings**: `plugins/configurations/Jellywave/logos/<station id>.<ext>`, through an
+   admin-only route, with the link rules (JPEG, PNG, GIF or WebP, one still image, at most 4 MB and 4096 px).
+
+**Facts.** Checked 2027-01-02 in the code, in Jellyfin 12.4's source and on 8100.
+- The wave's two jobs are both `JellywaveChannel.OpenLogoStream()`: `StationLogos.ApplyAsync` (plain streams) and
+  `LiveItemArtwork.ApplyAsync` (SUB/WAVE `LogoKey`: idle, no art, cover art off, unreachable).
+- The logo URL lives in `StationDefinition.LogoUrl`. It is used in `StationLogos` (`KeyOf`, `PrepareAsync`), in
+  `JellywaveChannel.ComputeDataVersion`, in the config page (`edLogo`, shown for plain streams only), and in 9 test
+  files.
+- New stations get their id in the browser (`configPage.html` `newId()`), so an upload can be tied to a station
+  before it is saved.
+- `ConfigMigration.Migrate` runs on load, and `Plugin` saves its result (`Plugin.cs:434`, `:478`).
+- Jellyfin's built-in backup (`BackupService`) does not copy the plugins folder. The station list and the logos
+  share that fate.
+- Station pictures are saved through `ItemImageSwap` (card C4).
+
+### Split: two cards, two PRs
+
+- **P2a, scenes and layout A (Finn scene and Link).** It ships on its own and retires the wave.
+- **P2b, Upload.** The third switch position, the upload route and file handling. It goes on top of P2a after it
+  merges.
+
+Both cards are planned here. Each gets its own DA, a separate RA, and HI's device check.
+
+### Card P2a: Finn scenes and layout A
+
+1. **Assets.** The nine scenes at 512×512, JPEG quality 80 (about 380 KB in total; HI chose 512 px JPEG after the size table), in
+   `Assets/scenes/finn-<name>.jpg`, embedded. `Services/StationScenes.cs` holds the ordered names (dj, drums, synth,
+   openmic, lounge, crates, campfire, transistor, underwater), `Open(name)`, and `IsKnown(name)`. `logo.png` and
+   `OpenLogoStream` go. The tile picture check keeps its own fixture copy of the wave.
+2. **Settings.** `StationDefinition` gains `LogoSource` (`Scene` | `Link` | `Upload`; `Upload` is accepted in P2b)
+   and `LogoScene` (a scene name). `LogoUrl` stays for Link.
+   - Migration (`ConfigMigration`, data version bump): a station with a non-blank `LogoUrl` gets `Link`, any other
+     `Scene`.
+   - A station without a known `LogoScene` gets one: a scene no other station holds, starting from a hash of its id;
+     when all nine are taken, the hash alone decides.
+   - Saved once through the existing migrate-then-save path.
+   - Save validation: an unknown scene name, or `Link` with a blank URL, falls back to `Scene` with a warning line.
+3. **One "station picture" for both kinds.** `StationLogos` decides the fallback picture for *any* station:
+   - `Link`: today's download rules, now for SUB/WAVE stations too. If the download fails or the URL is refused, the
+     station's scene shows.
+   - `Scene`: the embedded scene.
+   - `KeyOf` includes the source and the scene, so changing either re-applies the picture.
+   - `LiveItemArtwork` asks it for the picture whenever it used to save the wave (`LogoKey`).
+   - Health's logo status says "Finn scene" in place of "Jellywave logo".
+4. **Config page, layout A.** It replaces `edLogoBox` for both kinds.
+   - Thumbnail: the chosen scene (served by a new admin route `GET Jellywave/Scenes/{name}`, embedded, cacheable), or
+     the link's image loaded by the admin's browser.
+   - Switch: Finn scene / Link, with Upload disabled and labelled "coming" until P2b, or hidden. DA's choice, stated
+     in the PR.
+   - "🔀 Another scene" re-rolls among the scenes other stations don't use.
+   - A new station gets its random scene in `newStation()`.
+   - The label and help text change for SUB/WAVE: "Shown when the station is idle or a track has no cover".
+5. **Docs.** GUIDE (the Logo field for both kinds, scenes, the Station fields table), DESIGN (the picture rules and
+   the scenes), BRAND (the scenes row), PLAN, LESSONS. The `build.yaml` changelog waits for release prep.
+
+**Tests (red first).** Migration: link vs scene, no repeats, a full set, stable across a reload. `StationLogos`: scene
+for both kinds, a failed link falls back to the scene, the key changes with source and scene. `LiveItemArtwork`: no
+art gives the station's scene, not the wave. The scenes are embedded, square JPEGs of known names. Config page
+harness: the switch, re-roll without repeats, a new station's scene, the SUB/WAVE field shown, the Link round trip.
+`StationRouteIlTests` and the allow list are updated only where needed.
+
+### Card P2b: Upload
+
+1. **Route.** `POST Jellywave/Stations/{id}/Logo` (admin, `RequiresElevation`, a request size limit just over
+   4 MB).
+   - `id` must be a well-formed station id. An upload for a station not saved yet is accepted.
+   - The body is checked by `ImageSniffer` and `ImageStructure`: a still JPEG, PNG, GIF or WebP, at most 4 MB and
+     4096 px.
+   - Written to a temporary name, then moved to `logos/<id>.<ext>`, replacing any other extension for that id.
+   - Returns the file's SHA-256 (a fingerprint), which the page stores in `LogoUpload` as the station's settings.
+   - `GET` of the same path serves it for the thumbnail. `DELETE` removes it.
+2. **Use.** `LogoSource = Upload` makes `StationLogos` load the file. The key includes the fingerprint. A missing or
+   unreadable file shows the scene and logs one warning.
+3. **Cleanup.** On settings save, `logos/` files whose station id is not in the list are deleted, covering removed
+   stations and uploads for stations never saved.
+4. **Config page.** "Choose image…" (file input, `accept` the four types). A local preview at once, then the upload.
+   Errors show in the field ("not a still JPEG, PNG, GIF or WebP", "larger than 4 MB").
+5. **Docs.** GUIDE (uploading, and where logos are kept: copy `plugins/configurations/Jellywave/` along with the
+   settings when moving servers), DESIGN, PLAN, LESSONS. The self-hoster table (memory `self-hoster-impact`): the
+   upload is same-server, so LAN, Docker and reverse-proxy setups see no change, apart from the proxy's own body
+   size limit, which goes in the GUIDE.
+
+**Tests (red first).** The route: the admin policy, a refused type, an animated GIF, too large, a bad id, the replace,
+delete and cleanup, and the fingerprint. `StationLogos` uses the file, and a missing file falls back to the scene.
+The harness covers the upload flow and the error text.
+
+### Roles, track, git
+
+- Full process per card: PA (this plan, as cards P2a and P2b in PLAN), DA (MI), a separate RA with the Review SOP,
+  acceptance by MI. HI: the device check, push and merge.
+- P2a:
+  1. `git -C /home/kevin/DEV/jellywave switch -c station-scenes` off main (dbe1fea or later).
+  2. `docs:` the cards, plus the #29 merge record and the nordflix soak result (if due by then).
+  3. `test:`/`feat:`/`docs:`, staged by name.
+  4. RA, then MI acceptance.
+  5. Test host deploy and HI's table, then PR text and squash text for HI.
+  6. Push on HI's word, and HI merges.
+  7. Prune and branch delete commands for HI.
+- P2b: the same, on `station-logo-upload` off main after P2a merges.
+
+### Verification (each card)
+
+- `set -o pipefail`; `dotnet build … -c Release` with 0 warnings; `dotnet test`; both node harnesses (both pages
+  change); `scripts/build.sh`; `scripts/check-manifest.sh`.
+- 8100, real pages and headless screenshots compared with the mockup: every station shows a scene where it showed
+  the wave (the idle SUB/WAVE demo included), re-roll and link work, and the settings survive a restart. For P2b:
+  upload, replace, remove a station (its file is gone), and the refused files.
+- Test host: HI deploys (MD5 updated) and checks a Do / Look at / Expected table on the web client, the Galaxy Tab S6
+  Lite and the Pixel 9.
+
+### Risks
+
+- Settings migration is the riskiest part. Existing stations must keep their links. Tests cover the upgrade from
+  today's XML (the `PluginWiringTests` fixture), and the PR says the first start stores a scene per station.
+- DLL size grows by under 1 MB.
+- An upload route is a new write path. It is admin-only, size-capped, sniffed, and writes only under `logos/` with
+  names built from a validated id.
+- Rollback: revert the PR. An older version ignores the new settings fields. Stations with a link keep `LogoUrl`.
+- **P2a DA record (MI, 2027-01-02).**
+  - Built: the nine scenes at 512 px JPEG quality 80 (373 KB, `Assets/scenes/`), `StationScenes`,
+    `StationDefinition.LogoScene`, `StationLogos` for both kinds (a link, else the scene), `LiveItemArtwork` recording
+    `LogoKey` while the poller asks `StationLogos`, the anonymous `GET Jellywave/Scenes/{name}`, and layout A on the
+    settings page for both kinds. `logo.png` and `OpenLogoStream` are removed. The DLL went from 877 KB to 1230 KB.
+  - Deviation 1: no `LogoSource` field. The source is read from the fields (a link when `LogoUrl` is set, else the
+    scene; P2b adds the upload fingerprint first). So no source migration, and older versions read `LogoUrl` as before.
+  - Deviation 2: Upload is left out of the switch until P2b, with no disabled "coming" button.
+  - Deviation 3: the server-side tests came after the code (red first was not kept). To make up for it, four mutations
+    were checked, and each failed a new test: no `Forget` after a cover, scenes ignoring the used set, `For` ignoring
+    the stored scene, a page save without `AssignMissing`.
+  - Found by the existing save-count tests: a second start-up save would have replaced the 0.4.x file as the previous
+    copy. Scenes now go into the migration's own save. `Plugin.FixStationsAtStart` (formerly `RekeyPublicIds`)
+    assigns scenes in the rekey's save, and scenes alone do not move `LastChangedUtc`.
+  - Added on the page after the live look: a link the admin's browser cannot load previews as the scene, with a line
+    saying the server fetches it on its own.
+  - Tests: 1711 of 1711 (17 new: `StationScenesTests` 15, two plugin-level ones in `StationRekeyTests`), and 36
+    existing ones updated for the new behaviour (the fallback is a JPEG scene now, a SUB/WAVE link is used, a restart
+    with a pre-scene file saves once). Page harness 773 (16 new P2a checks), station page 769. Build 0 warnings,
+    `check-manifest.sh` printed only "ok" lines.
+  - 8100 (DLL md5 `b750b673…`, settings file from before scenes): the first start gave the five stations five
+    different scenes in one save. The four plain streams kept their links. The idle SUB/WAVE demo's picture is now
+    byte for byte `finn-synth.jpg`, and its old `poster.png` is gone (card C4's delete). The real settings page matches
+    mockup A for adding, a link (KEXP) and a SUB/WAVE station (screenshots `real-*.png` beside the mockup).
+- **P2a RA (separate agent, Charter and Review SOP loaded in full, 2027-01-02): revise, three Required items.** It
+  checked the upgrade paths, the page logic and the poller's memory, and ran 11 mutations (9 caught).
+  - R1: the SUB/WAVE path downloaded a link while holding an item read before the download, and then wrote that
+    stale copy. Fixed as in the plain-stream path: the logo is prepared first, and the item is read again after a
+    download.
+  - R2: the headline behaviour had no poller test, and two mutations survived (no `SaveFailed` on the SUB/WAVE path;
+    the SUB/WAVE path ignoring the link). Added three poller tests: the link's bytes, with one extra item read against
+    a control; a failing link giving the scene; a failed save not downloaded again. `PluginWiringTests` now asserts the
+    upgrade keeps the XCSB link and gives it a scene. All three mutations, plus "no read after the download", now fail
+    a test.
+  - R3, **deviation 4**: the Scenes route is anonymous, where the plan said "admin route". An `<img>` cannot send the
+    session token. The route answers only the nine exact names (404 otherwise) from embedded resources, with a
+    one-day cache, like `ui.js` and `ui.css`. The RA agrees. For HI to confirm with the PR.
+  - S1: the link preview loaded every half-typed address. It now previews on `change` (Enter or leaving the field),
+    with harness checks.
+  - Queued, not in this card:
+    - S2: the station list shows no logo status for a SUB/WAVE station's link (a failing link shows only in the log).
+    - S3: some poller tests assert only the JPEG type, where a bytes check would be sharper; the new byte-level tests
+      cover the key cases.
+  - Nits: the stale "embedded logo" wording is fixed. An unknown scene name is replaced silently, not with the warning
+    line the plan named (recorded here). A failed preview stays failed until the URL changes (accepted).
+  - Build 0 warnings, 1714 of 1714 tests, page harness 774, station page 769.
+- **P2a accepted by MI, 2027-01-02.** Next: the test host deploy and the Do / Look at / Expected table (HI), the PR text
+  with deviation 4 for HI's approval, then push and merge (HI).

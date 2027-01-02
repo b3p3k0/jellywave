@@ -206,7 +206,7 @@ public class StationItemsPollTests
         Assert.StartsWith("Now playing: Artist – Song", server.Second.Overview, StringComparison.Ordinal);
         Assert.Equal(JellywaveChannel.DefaultOverview, server.Plain.Overview);
         Assert.Contains(("live", "image/jpeg"), server.Saved);
-        Assert.Contains(("second", ImageSniffer.Png), server.Saved);
+        Assert.Contains(("second", StationScenes.MimeType), server.Saved);
         Assert.Equal("cov1", server.Artwork.Applied("live"));
         Assert.Equal(LiveItemArtwork.LogoKey, server.Artwork.Applied("second"));
     }
@@ -222,7 +222,7 @@ public class StationItemsPollTests
         Assert.Single(server.Saved, s => s.Item == "plain");
         Assert.Contains(("plain", ImageSniffer.Gif), server.Saved);
         Assert.Single(server.Saved, s => s.Item == "second");
-        Assert.Contains(("second", ImageSniffer.Png), server.Saved);
+        Assert.Contains(("second", StationScenes.MimeType), server.Saved);
         Assert.Single(server.Http.Seen, s => s == "cdn.example/paradise.gif");
         Assert.DoesNotContain(server.Saved, s => s.Item == "refused");
     }
@@ -401,7 +401,7 @@ public class StationItemsPollTests
 
         Assert.DoesNotContain(server.Http.Seen, s => s.Contains("/api/", StringComparison.Ordinal));
         Assert.Contains(("plain", ImageSniffer.Gif), server.Saved);
-        Assert.Contains(("second", ImageSniffer.Png), server.Saved);
+        Assert.Contains(("second", StationScenes.MimeType), server.Saved);
         Assert.Equal(JellywaveChannel.DefaultOverview, server.Primary.Overview);
     }
 

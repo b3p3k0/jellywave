@@ -86,7 +86,7 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             StartFresh();
         }
 
-        RekeyPublicIds();
+        FixStationsAtStart();
         Instance = this;
     }
 
@@ -202,6 +202,10 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             // to disk.
             StationIds.Rekey(candidate);
 
+            // Card P2a: the page gives every station a scene; a station posted without one (another client, an old page)
+            // gets one here, so what is saved always has one.
+            StationScenes.AssignMissing(candidate);
+
             // The client's value is ignored: a browser clock behind the last save would move the item date back, and
             // Jellyfin re-saves an item's media sources only when that date advances.
             candidate.LastChangedUtc = NextChangeTime(current, _time.GetUtcNow().UtcDateTime);
@@ -316,33 +320,54 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     /// plugin may not save on its own (<see cref="RunningOnDefaults"/>, <see cref="RunningUnsaved"/>) the copy is put in
     /// effect in memory only, and the next page save writes it. A failed save is logged and changes nothing; the next start
     /// tries again. The new ids make new items: favourites and play state on the old items are not carried (accepted).
+    /// Card P2a: in the same step and the same save, every station without a Finn scene gets one
+    /// (<see cref="StationScenes.AssignMissing"/>, after the ids are final, since a scene starts from the id).
     /// </summary>
-    private void RekeyPublicIds()
+    private void FixStationsAtStart()
     {
         try
         {
             var candidate = ConfigurationFile.Copy(Configuration);
-            if (!StationIds.Rekey(candidate))
+            var rekeyed = StationIds.Rekey(candidate);
+            var scenes = StationScenes.AssignMissing(candidate);
+            if (!rekeyed && !scenes)
             {
                 return;
             }
 
-            candidate.LastChangedUtc = NextChangeTime(Configuration, _time.GetUtcNow().UtcDateTime);
+            if (rekeyed)
+            {
+                // New ids are new items; scenes alone change no item's media, so they do not move the item date.
+                candidate.LastChangedUtc = NextChangeTime(Configuration, _time.GetUtcNow().UtcDateTime);
+            }
+
             if (RunningOnDefaults || RunningUnsaved)
             {
                 Configuration = candidate;
-                _logger.LogWarning("Gave the stations with a publicly known id new random ids in memory; they are saved with the next save from Dashboard > Plugins > Jellywave");
+                if (rekeyed)
+                {
+                    _logger.LogWarning("Gave the stations with a publicly known id new random ids in memory; they are saved with the next save from Dashboard > Plugins > Jellywave");
+                }
+
                 return;
             }
 
             SaveConfiguration(candidate);
             Configuration = candidate;
-            _logger.LogInformation("Gave the stations with a publicly known id new random ids, so their item ids cannot be guessed; their favourites and play state start afresh");
+            if (rekeyed)
+            {
+                _logger.LogInformation("Gave the stations with a publicly known id new random ids, so their item ids cannot be guessed; their favourites and play state start afresh");
+            }
+
+            if (scenes)
+            {
+                _logger.LogInformation("Stations without a picture of their own got a Finn scene (Dashboard > Plugins > Jellywave > a station's Logo field)");
+            }
         }
         catch (Exception ex)
         {
             // Any failure: the constructor must not throw (Malfunctioned), and memory still matches the file.
-            _logger.LogWarning(ex, "Could not give the stations with a publicly known id new ids; they keep their ids until the next start tries again");
+            _logger.LogWarning(ex, "Could not give the stations new ids or Finn scenes; the next start tries again");
         }
     }
 
@@ -428,6 +453,7 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
 
         StarterStations.Seed(config);
+        StationScenes.AssignMissing(config);
         Configuration = config;
         try
         {
@@ -473,6 +499,9 @@ public sealed class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             config.Stations.Count,
             legacyTile,
             config.LibraryName);
+
+        // Card P2a: the migrated station gets its Finn scene in this save, so the 0.4.x file stays the one previous copy.
+        StationScenes.AssignMissing(config);
         try
         {
             SaveConfiguration(config);

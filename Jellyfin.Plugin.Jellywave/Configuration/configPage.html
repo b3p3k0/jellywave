@@ -41,6 +41,15 @@
             #JellywaveConfigPage .jwSummaryTitle { display: inline; }
             #JellywaveConfigPage .jwSubTitle { margin: 1.2em 0 0.5em; }
             #JellywaveConfigPage #saveNear { margin-left: 1em; white-space: nowrap; }
+            /* Card P2a: the Logo field, a picture and a switch for where it comes from. */
+            #JellywaveConfigPage .jwLogo { display: flex; gap: 1em; align-items: flex-start; margin: 0.3em 0 0.4em; }
+            #JellywaveConfigPage .jwLogoThumb { width: 7em; height: 7em; flex: none; border-radius: 0.4em; object-fit: cover; background: rgba(128,128,128,0.2); }
+            #JellywaveConfigPage .jwLogoSide { display: flex; flex-direction: column; gap: 0.6em; flex: 1; min-width: 0; }
+            #JellywaveConfigPage .jwSeg { display: inline-flex; width: max-content; border: 1px solid rgba(128,128,128,0.6); border-radius: 0.3em; overflow: hidden; }
+            #JellywaveConfigPage .jwSeg button { background: transparent; color: inherit; border: 0; border-right: 1px solid rgba(128,128,128,0.6); padding: 0.45em 1em; font: inherit; cursor: pointer; }
+            #JellywaveConfigPage .jwSeg button:last-child { border-right: 0; }
+            #JellywaveConfigPage .jwSeg button[aria-pressed="true"] { background: #00a4dc; color: #fff; }
+            #JellywaveConfigPage #edLogoReroll { margin: 0.4em 0 0; }
         </style>
         <div data-role="content">
             <div class="content-primary">
@@ -115,9 +124,23 @@
                                 <div class="fieldDescription">SUB/WAVE stations: optional, filled from the station.</div>
                             </div>
                             <div class="inputContainer" id="edLogoBox">
-                                <label class="inputLabel inputLabelUnfocused" for="edLogo">Logo URL</label>
-                                <input id="edLogo" type="text" is="emby-input" autocomplete="off" spellcheck="false" />
-                                <div class="fieldDescription">Plain streams: optional. A JPEG, PNG, GIF or WebP the server downloads (at most 4 MB and 4096 px). Blank shows the Jellywave logo.</div>
+                                <div class="inputLabel" id="edLogoLabel">Logo</div>
+                                <div class="jwLogo">
+                                    <img id="edLogoThumb" class="jwLogoThumb" alt="" />
+                                    <div class="jwLogoSide">
+                                        <div class="jwSeg" role="group" aria-labelledby="edLogoLabel">
+                                            <button type="button" id="edLogoModeScene" aria-pressed="true">Finn scene</button><button type="button" id="edLogoModeLink" aria-pressed="false">Link</button>
+                                        </div>
+                                        <div id="edLogoSceneRow">
+                                            <div class="fieldDescription" id="edLogoSceneNote"></div>
+                                            <button is="emby-button" type="button" id="edLogoReroll" class="raised emby-button"><span>🔀 Another scene</span></button>
+                                        </div>
+                                        <div id="edLogoLinkRow">
+                                            <input id="edLogo" type="text" is="emby-input" autocomplete="off" spellcheck="false" aria-label="Logo URL" placeholder="https://" />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="fieldDescription" id="edLogoHelp"></div>
                             </div>
                             <div class="inputContainer" id="edGenreBox">
                                 <label class="inputLabel inputLabelUnfocused" for="edGenre">Genre</label>
@@ -219,7 +242,7 @@
                                 <input id="CoverArtEnabled" name="CoverArtEnabled" type="checkbox" is="emby-checkbox" />
                                 <span>Show the current track's cover art on the item</span>
                             </label>
-                            <div class="fieldDescription checkboxFieldDescription">Uses each track's cover as the station's picture. Without it, or when a track has no art, the Jellywave logo shows. The My Media tile shows the Jellywave banner.</div>
+                            <div class="fieldDescription checkboxFieldDescription">Uses each track's cover as the station's picture. Without it, or when a track has no art, the station's logo shows (its link, else its Finn scene). The My Media tile shows the Jellywave banner.</div>
                         </div>
                         <div class="checkboxContainer checkboxContainer-withDescription">
                             <label class="emby-checkbox-label">
@@ -266,7 +289,7 @@
                 // Card L8: the limits the server enforces again where it reads the fields.
                 var maxNotes = 280;
                 var maxWebsite = 2048;
-                var logoText = { own: 'own logo', embedded: 'Jellywave logo (no logo URL)', deferred: 'logo downloading', failed: '⚠ logo failed; retried within 30 min' };
+                var logoText = { own: 'own logo', embedded: 'Finn scene (no logo link)', deferred: 'logo downloading', failed: '⚠ logo failed; retried within 30 min' };
                 // Status lines (card L5c): a coloured head (symbol and one or two words), then a plain tail.
                 var statusClass = { ok: 'jwOk', warn: 'jwWarn', bad: 'jwBad', off: 'jwMuted', plain: '', moved: 'jwWarn' };
                 var statusMark = { ok: '✓ ', warn: '⚠ ', bad: '✕ ', off: '', plain: '', moved: '↪ ' };
@@ -391,9 +414,23 @@
                         .map(function (x) { return x.s; });
                 }
 
+                // Card P2a: the Finn scenes (the server's StationScenes.Names, same order) and their names on the page.
+                var scenes = ['dj', 'drums', 'synth', 'openmic', 'lounge', 'crates', 'campfire', 'transistor', 'underwater'];
+                var sceneNames = { dj: 'DJ', drums: 'Drums', synth: 'Synth', openmic: 'Open mic', lounge: 'Lounge', crates: 'Crates', campfire: 'Campfire', transistor: 'Transistor', underwater: 'Underwater' };
+                function isScene(name) { return scenes.indexOf(name) >= 0; }
+                // A random scene no other listed station holds (any but the current one once all nine are taken).
+                function randomScene(self, except) {
+                    var held = (state.stations || []).filter(function (s) { return s && s !== self && isScene(s.LogoScene); }).map(function (s) { return s.LogoScene; });
+                    var free = scenes.filter(function (n) { return held.indexOf(n) < 0 && n !== except; });
+                    var pool = free.length ? free : scenes.filter(function (n) { return n !== except; });
+                    var r = new Uint32Array(1);
+                    crypto.getRandomValues(r);
+                    return pool[r[0] % pool.length];
+                }
+
                 function newStation() {
                     return { Id: newId(), Kind: 'Stream', Enabled: true, SortOrder: 0, Name: '', BaseUrl: '', StreamPath: '/stream.mp3',
-                        StreamUrl: '', LogoUrl: '', Tagline: '', Genre: '', Notes: '', Website: '', Codec: 'mp3', Container: 'mp3',
+                        StreamUrl: '', LogoUrl: '', LogoScene: '', Tagline: '', Genre: '', Notes: '', Website: '', Codec: 'mp3', Container: 'mp3',
                         BitrateKbps: 192, SampleRate: 44100, Channels: 2 };
                 }
 
@@ -557,7 +594,8 @@
                     var main = urlProblem(serverUrlOf(d), false);
                     if (main) { out.push('Stream URL: ' + main + '.'); }
                     if (!serverUrlOf(d)) { out.push('No stream URL yet.'); }
-                    if (kindOf(d) === 'Stream') { var logo = urlProblem(d.LogoUrl, true); if (logo) { out.push('Logo URL: ' + logo + '.'); } }
+                    var logo = urlProblem(d.LogoUrl, true);
+                    if (logo) { out.push('Logo URL: ' + logo + '; the station shows its Finn scene.'); }
                     if (kindOf(d) === 'Stream') { var site = websiteProblem(d.Website); if (site) { out.push('Website: ' + site + '; the header leaves it out.'); } }
                     if (nameHint && !(d.Name || '').trim()) { out.push('Name is blank: the station shows as "' + fallbackName(d) + '".'); }
                     return out;
@@ -703,7 +741,14 @@
                     state.editor = { index: index, target: adding ? null : source, draft: Object.assign({}, source), originalUrl: adding ? '' : serverUrlOf(source),
                         probe: null, probeUrl: null, autoName: null, auto: {}, confirmUnchecked: false, confirmDowngrade: false,
                         // Card L11: an Add box shows no hints until the URL field is typed in or Check is pressed; Edit at once.
-                        touched: !adding, nameHint: !adding };
+                        touched: !adding, nameHint: !adding,
+                        // Card P2a: the Logo field. A new station gets a random scene; a link shows when the station has one.
+                        scene: isScene(source.LogoScene) ? source.LogoScene : randomScene(adding ? null : source, null),
+                        sceneRandom: adding || !isScene(source.LogoScene),
+                        logoMode: (source.LogoUrl || '').trim() ? 'link' : 'scene',
+                        // The link the picture previews: set when the field is finished (change), not on every keystroke,
+                        // so the browser never asks for each half-typed address (RA S1).
+                        previewUrl: (source.LogoUrl || '').trim() };
                     resetCheck();
                     editorFields(state.editor.draft);
                     setText('editorTitle', adding ? 'Add station' : 'Edit ' + displayName(source));
@@ -749,7 +794,8 @@
                     else { kindText = 'Type: not checked yet. Press Check; the type comes from the station.'; }
                     setText('edKind', kindText);
                     show('edTaglineBox', kind === 'SubWave');
-                    show('edLogoBox', kind !== 'SubWave');
+                    show('edLogoBox', true);
+                    renderLogo(kind);
                     show('edGenreBox', kind !== 'SubWave');
                     show('edWebsiteBox', kind !== 'SubWave');
                     var sub = kind === 'SubWave' ? (probe ? { BaseUrl: probe.BaseUrl, StreamPath: probe.StreamPath } : ed.draft) : null;
@@ -761,6 +807,28 @@
                     hints(draft, ed.nameHint).forEach(function (text) { addLine(list, 'warn', 'Hint: ' + text); });
                     // Card R2b: the URL as typed, and the stream a check found (a playlist's entry may carry the secret).
                     if (secretInQuery(el('edUrl').value) || secretInQuery(serverUrlOf(draft))) { addLine(list, 'warn', secretWarning); }
+                }
+
+                // Card P2a, layout A: the picture, the switch and the row for the chosen source.
+                function renderLogo(kind) {
+                    var ed = state.editor;
+                    var link = ed.logoMode === 'link';
+                    var url = ed.previewUrl || '';
+                    el('edLogoModeScene').setAttribute('aria-pressed', link ? 'false' : 'true');
+                    el('edLogoModeLink').setAttribute('aria-pressed', link ? 'true' : 'false');
+                    show('edLogoSceneRow', !link);
+                    show('edLogoLinkRow', link);
+                    // A link this browser could not load (http on an https page, a host that refuses other sites) previews as the
+                    // scene; the server fetches the link on its own.
+                    var previewFailed = link && ed.previewFailed === url;
+                    var showsLink = link && /^https?:\/\//i.test(url) && !previewFailed;
+                    el('edLogoThumb').src = showsLink ? url : ApiClient.getUrl('Jellywave/Scenes/' + ed.scene);
+                    el('edLogoThumb').alt = showsLink ? 'The logo at the link' : 'Finn scene: ' + sceneNames[ed.scene];
+                    setText('edLogoSceneNote', sceneNames[ed.scene] + (ed.sceneRandom ? ', picked at random for this station.' : '.'));
+                    setText('edLogoHelp', (kind === 'SubWave' ? 'Shown when the station is idle or a track has no cover. ' : '')
+                        + (link ? 'A JPEG, PNG, GIF or WebP the server downloads, at most 4 MB and 4096 px. Without one, or if it fails, the Finn scene shows.'
+                            + (previewFailed ? ' This browser could not show the picture; the server fetches it on its own.' : '')
+                            : 'Choose Link to use the station\'s own logo instead.'));
                 }
 
                 function addLine(list, level, text) {
@@ -789,7 +857,9 @@
                     }
                     d.Name = el('edName').value.trim();
                     d.Tagline = kindOf(d) === 'SubWave' ? el('edTagline').value.trim() : (d.Tagline || '');
-                    d.LogoUrl = kindOf(d) === 'Stream' ? el('edLogo').value.trim() : '';
+                    // Card P2a: either kind; the link is kept only while Link is chosen, and the scene always.
+                    d.LogoUrl = ed.logoMode === 'link' ? el('edLogo').value.trim() : '';
+                    d.LogoScene = ed.scene;
                     // Genre and website show in a plain stream's header only; a SUB/WAVE station keeps what it had.
                     d.Genre = kindOf(d) === 'Stream' ? el('edGenre').value.trim() : (d.Genre || '');
                     d.Website = kindOf(d) === 'Stream' ? el('edWebsite').value.trim() : (d.Website || '');
@@ -1255,6 +1325,36 @@
                     });
                 });
                 ['edCodec', 'edContainer'].forEach(function (id) { el(id).addEventListener('change', refreshEditor); });
+                el('edLogoModeScene').addEventListener('click', function () {
+                    if (!state.editor) { return; }
+                    state.editor.logoMode = 'scene';
+                    refreshEditor();
+                });
+                el('edLogoModeLink').addEventListener('click', function () {
+                    if (!state.editor) { return; }
+                    state.editor.logoMode = 'link';
+                    state.editor.previewUrl = el('edLogo').value.trim();
+                    refreshEditor();
+                    el('edLogo').focus();
+                });
+                el('edLogo').addEventListener('change', function () {
+                    if (!state.editor) { return; }
+                    state.editor.previewUrl = el('edLogo').value.trim();
+                    refreshEditor();
+                });
+                el('edLogoThumb').addEventListener('error', function () {
+                    var ed = state.editor;
+                    if (!ed || ed.logoMode !== 'link' || !ed.previewUrl || ed.previewFailed === ed.previewUrl) { return; }
+                    ed.previewFailed = ed.previewUrl;
+                    refreshEditor();
+                });
+                el('edLogoReroll').addEventListener('click', function () {
+                    var ed = state.editor;
+                    if (!ed) { return; }
+                    ed.scene = randomScene(ed.target, ed.scene);
+                    ed.sceneRandom = true;
+                    refreshEditor();
+                });
                 el('edWebsite').addEventListener('input', refreshEditor);
                 el('edNotes').addEventListener('input', notesCount);
 

@@ -21,7 +21,7 @@ namespace Jellyfin.Plugin.Jellywave.Tests;
 /// <summary>
 /// Card L2: a plain stream's logo is downloaded by the plugin (no redirects, sniffed), saved as the item's Primary, and
 /// fetched again only when the station id + logo URL key changes or the image is gone. A failed logo is remembered for
-/// <see cref="StationLogos.FailedLogoRetry"/>; meanwhile, and without a usable logo URL, the embedded logo stands in.
+/// <see cref="StationLogos.FailedLogoRetry"/>; meanwhile, and without a usable logo URL, the station's Finn scene stands in.
 /// </summary>
 public class StationLogosTests
 {
@@ -199,7 +199,7 @@ public class StationLogosTests
 
         Assert.True(await h.ReconcileAsync());
 
-        Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);   // the embedded logo is a PNG
+        Assert.Equal(new[] { StationScenes.MimeType }, h.Saved);   // the station's Finn scene
         Assert.DoesNotContain(h.Server.Seen, s => s.Contains("metadata.example", StringComparison.Ordinal));
         Assert.Single(h.Log.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Radio Paradise", StringComparison.Ordinal));
         Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("cdn.example", StringComparison.Ordinal));
@@ -215,7 +215,7 @@ public class StationLogosTests
 
         Assert.True(await h.ReconcileAsync());
 
-        Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);
+        Assert.Equal(new[] { StationScenes.MimeType }, h.Saved);
         Assert.False(await h.ReconcileAsync());
         Assert.Equal(1, h.Requests(LogoUrl));
     }
@@ -228,7 +228,7 @@ public class StationLogosTests
 
         await h.ReconcileAsync();
 
-        Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);
+        Assert.Equal(new[] { StationScenes.MimeType }, h.Saved);
         Assert.Equal(1, h.Requests(LogoUrl));
     }
 
@@ -248,7 +248,7 @@ public class StationLogosTests
         Assert.True(await h.ReconcileAsync());
 
         Assert.Equal(2, h.Requests(LogoUrl));
-        Assert.Equal(new[] { ImageSniffer.Png, ImageSniffer.Png }, h.Saved);
+        Assert.Equal(new[] { StationScenes.MimeType, ImageSniffer.Png }, h.Saved);
         Assert.Single(h.Log.Entries, e => e.Level == LogLevel.Warning);
     }
 
@@ -328,7 +328,7 @@ public class StationLogosTests
         Assert.False(await h.ReconcileAsync());
 
         Assert.Equal(1, h.Requests(LogoUrl));
-        Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);
+        Assert.Equal(new[] { StationScenes.MimeType }, h.Saved);
     }
 
     [Fact]
@@ -361,7 +361,7 @@ public class StationLogosTests
         h.SaveThrows = false;
         Assert.True(await h.ReconcileAsync());
 
-        Assert.Equal(new[] { ImageSniffer.Png, ImageSniffer.Png }, h.Attempts);
+        Assert.Equal(new[] { StationScenes.MimeType, StationScenes.MimeType }, h.Attempts);
     }
 
     [Fact]
@@ -380,7 +380,7 @@ public class StationLogosTests
         await h.ReconcileAsync();
 
         Assert.Equal(1, h.Requests(LogoUrl));
-        Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);   // the embedded logo meanwhile
+        Assert.Equal(new[] { StationScenes.MimeType }, h.Saved);   // the Finn scene meanwhile
     }
 
     [Fact]
@@ -435,7 +435,7 @@ public class StationLogosTests
         await h.ReconcileAsync();
 
         Assert.Equal(1, h.Requests(Other));
-        Assert.Equal(new[] { ImageSniffer.Png, ImageSniffer.Png }, h.Saved);
+        Assert.Equal(new[] { StationScenes.MimeType, ImageSniffer.Png }, h.Saved);
     }
 
     [Fact]
@@ -479,20 +479,21 @@ public class StationLogosTests
         Assert.False(await h.ReconcileAsync());
 
         Assert.Empty(h.Server.Seen);
-        Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);
+        Assert.Equal(new[] { StationScenes.MimeType }, h.Saved);
         Assert.DoesNotContain(h.Log.Entries, e => e.Message.Contains("pw@", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task A_subwave_station_gets_the_embedded_logo_even_with_a_logo_url()
+    public async Task A_subwave_station_with_a_logo_url_gets_that_logo()
     {
+        // Card P2a: a SUB/WAVE station's logo is its picture while it is idle or its track has no cover.
         var h = new Harness();
         h.Station.Kind = StationKind.SubWave;
         h.LogoIs(LogoUrl, "image/png", ImageFixtures.Png(256, 256));
 
         Assert.True(await h.ReconcileAsync());
 
-        Assert.Empty(h.Server.Seen);
+        Assert.Equal(1, h.Requests(LogoUrl));
         Assert.Equal(new[] { ImageSniffer.Png }, h.Saved);
     }
 
@@ -548,11 +549,11 @@ public class StationLogosTests
         using var poll = new CancellationTokenSource();
         var station = new StationDefinition { Id = "s", Kind = StationKind.Stream, StreamUrl = "https://cdn.example/s.mp3" };
 
-        Assert.True(await logos.ApplyAsync(new Audio(), new PreparedLogo("s", StationLogos.KeyOf(station), null), poll.Token));
+        Assert.True(await logos.ApplyAsync(new Audio(), new PreparedLogo("s", StationLogos.KeyOf(station), null, "dj"), poll.Token));
         Assert.False(Assert.Single(tokens).CanBeCanceled);
 
         await poll.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => logos.ApplyAsync(new Audio(), new PreparedLogo("s", StationLogos.KeyOf(station), null), poll.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => logos.ApplyAsync(new Audio(), new PreparedLogo("s", StationLogos.KeyOf(station), null, "dj"), poll.Token));
         Assert.Single(tokens);
     }
 }
