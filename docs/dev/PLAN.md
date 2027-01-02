@@ -3953,4 +3953,7 @@ approval gates implementation.
   refresh when its version is listed, the paragraph rewrapped.
 - **D1 accepted 2027-01-01 (MI, after the separate RA's accept).** Open: HI's steps (the GitHub About line, the social
   preview upload), the push and the PR, then the raw banner URL check on `main`.
+- **Merged by HI as PR #25 (squash 2345a8a, 2027-01-02).** The About line is set. On `main` the raw banner URL and the
+  strip both serve `image/png` (292644 and 100834 bytes). Open: the social preview upload (HI, held); pieces 2
+  (placeholder scenes) and 3 (the 16:9 tile and the tile-cache fix).
 
