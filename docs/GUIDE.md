@@ -263,8 +263,10 @@ The file must be a regular file in a folder Jellyfin can write to. A single-file
   is not written to the item.
 - **No titles** from HLS streams, streams without an `icy-metaint` header, and streams that send an empty title
   (many talk stations). A stream URL that redirects plays, but its title isn't read.
-- Clients show new text and pictures when they reload the list or start playback. The tile in My Media always
-  shows the Jellywave logo.
+- Clients show new text and pictures when they reload the list or start playback. The tile in My Media shows
+  the Jellywave banner. After an update from a version that showed the old wave, the server swaps in the banner
+  at its next start. A picture you set on the tile yourself stays. Delete it, and the banner comes back at the
+  next "Refresh Channels" run (Dashboard → Scheduled Tasks, daily by default).
 
 ## Station page
 

@@ -27,8 +27,23 @@ which is why renaming the tile creates a new channel; Jellyfin's "Refresh Channe
 `RefreshChannelsScheduledTask.GetDefaultTriggers`) removes channels whose plugin no longer reports them. See "Channel identity" and its
 rename bridge.
 
-The tile image is the embedded `Assets/logo.png`, served through `IChannel.GetChannelImage`. It is not the catalog
-image (`Assets/banner.png`, see "Packaging").
+The tile image is the embedded `Assets/tile.png` (the catalog banner at 960×540, card T1), served through
+`IChannel.GetChannelImage`. Jellyfin asks for it only while the channel has no picture: `ChannelManager.GetChannel`
+(when the channel entity is created, and at every "Refresh Channels" run) refreshes the channel with default options,
+and 12.4's `ChannelImageProvider.HasChanged` is true only when the item lacks a supported image. The picture is then
+kept as `metadata/channels/<channel id>/metadata/poster.png`, so a new embedded image alone never reaches a server
+that already has the channel. `TileImageRefresh`, run once at startup by `TileImageStartupTask` (category
+"Jellywave"), closes that gap: when the channel's Primary picture is a local file whose SHA-256 is the wave
+v0.1.0.0 to v0.5.0.0 shipped (`ShippedWaveSha256`, pinned by a test against a copy of that file), it saves
+`tile.png` through `IProviderManager.SaveImage` (which overwrites `poster.png` in place and gives a new image tag,
+so clients fetch it again) and persists the channel with `ItemUpdateType.ImageUpdate`; one Information line. Any
+other picture (one an admin set, or the new tile already) stays, and so do a remote or missing file, a missing
+entity (never created here: `LiveItemFinder.Resolve`) and a name collision. A failure is a Warning and the tile keeps
+its picture. An admin who deletes their own picture gets `tile.png` at the next "Refresh Channels" run (daily by
+default, or run by hand). Forcing it through `POST /Items/{id}/Refresh` needs `imageRefreshMode=FullRefresh`:
+`replaceAllImages=true` alone does nothing, because the image mode defaults to `None`. The tile is not the
+catalog image (`Assets/banner.png`, see "Packaging"), and the stations' own fallback picture is still
+`Assets/logo.png`.
 
 ## Channel identity (card 15)
 
@@ -2133,7 +2148,8 @@ referencing 12.3.0.0. They and every other release before 0.5.0.0 (0.1.0.0 to 0.
 
 **Images.** The catalog image is `Assets/banner.png` (1280×720, the brand sheet's "panel" banner): `manifest.json`'s
 `imageUrl` points at it on `main`, and `build.sh` copies it into the zip as `thumb.png`. It is not embedded; the tile
-and the stations' own fallback picture are the embedded `Assets/logo.png`. Jellyfin 12.4 draws plugin images in wide
+is the embedded `Assets/tile.png` (the same banner at 960×540, see "The tile") and the stations' own fallback
+picture the embedded `Assets/logo.png`. Jellyfin 12.4 draws plugin images in wide
 cards cropped to fill (jellyfin-web: a fixed 240 px card height, the width from the grid), about 16:9 at desktop
 widths, so the banner is 16:9; at other widths a little is cropped from the sides or from top and bottom. How Jellyfin
 takes the image (source read at tag v12.4, `PluginManager.PopulateManifest`/`ReconcileManifest`,

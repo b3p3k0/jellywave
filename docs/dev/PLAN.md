@@ -4000,7 +4000,8 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
   1. Option A: the image and the cache fix, full process.
   2. **Replace only our old picture.** The startup check swaps the cached picture only when it is byte for byte the wave
      we shipped; an admin's own upload stays.
-  3. Open: which image, from a mockup on the real My Media page (step 0).
+  3. Which image: **T-b, the catalog banner** (2027-01-02). The step 0 mockup showed T-a, T-b and six new no-rays
+     scenes (curl, radio, night, dusk, on air, reef) on the real My Media page. HI picked T-b.
 - **Step 0 (gates DA).** A local mockup page: 8100's home page, headless, with each candidate painted into the My Media
   tile at desktop and phone width. T-a: the kit's 16:9 tile (Finn on the sun and rays, no words). T-b: the catalog
   banner (Finn with the wordmark and tagline). The pick also fixes the embedded size (960×540 unless the mockup shows a
@@ -4040,3 +4041,24 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
   3. A separate RA; a DA fix round if needed; acceptance by MI.
   4. Push (HI, or MI on HI's word); PR text drafted for HI approval; HI squash-merges.
   5. Switch to main and pull; MI hands HI the branch delete command.
+- **DA record (MI, 2027-01-02).** `feat:` d377e98, `test:` 3d990fe, then `docs:`.
+  - `Assets/tile.png`: the banner at 960×540 (246 KB; `optipng` gained nothing). `GetChannelImage` serves it through
+    `OpenTileStream`. `TileImageRefresh` and `TileImageStartupTask` as planned.
+  - Deviation: only `TileImageRefresh` is registered in `PluginServiceRegistrator`. Jellyfin finds `IScheduledTask`
+    types in plugin assemblies itself, as it finds `WebUiStartupTask`. A test checks that the task's plugin-typed
+    constructor arguments are registered singletons.
+  - Tests: 13 in `TileImageRefreshTests`. The wave is pinned by `Fixtures/shipped-wave.png`. Red first against a
+    do-nothing stub (3 failed: the replacement, the second run, the failed save), then green: 1676 of 1676. Build 0
+    warnings, node harnesses 757 and 769, `build.sh`, and `check-manifest.sh` printed only "ok" lines.
+  - Live on 8100:
+    - The restart logged "Replaced the old tile picture of Live Radio …". `poster.png` went from `2ee95b33…` (the
+      wave) to `3fd36fb4…` (`tile.png`), which the Images endpoint also serves. The real home page shows the banner.
+    - The station item that falls back to the wave kept it (piece 2).
+    - A second restart replaced nothing.
+    - A custom upload survived a restart. After deleting it, the Finn tile came back only at the next "Refresh
+      Channels" run (run by hand).
+    - Putting the wave back, then restarting, replaced it again, and the image tag changed (`0f6a…` to `91aa…`).
+  - Fact correction: `GetChannel` also runs at every "Refresh Channels" run, not only at creation. It still asks for
+    the picture only when the channel has none.
+  - Test host, read-only: its tile is a custom "RADIO" picture from 2026-10-28 (`d63cf382…`), not the wave, so the
+    check leaves it (HI decision 2). After the deploy it keeps "RADIO" unless HI deletes that picture.
