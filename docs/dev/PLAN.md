@@ -4002,6 +4002,10 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
      we shipped; an admin's own upload stays.
   3. Which image: **T-b, the catalog banner** (2027-01-02). The step 0 mockup showed T-a, T-b and six new no-rays
      scenes (curl, radio, night, dusk, on air, reef) on the real My Media page. HI picked T-b.
+  4. After acceptance, before the PR (2027-01-02): **hide both Jellywave startup tasks** (the tile check and the
+     station page registration) from Dashboard → Scheduled Tasks. HI did not want a task list entry for work that
+     only matters once after an update. Options were a hidden task, a background service, or a run-once flag; HI
+     chose the hidden task.
 - **Step 0 (gates DA).** A local mockup page: 8100's home page, headless, with each candidate painted into the My Media
   tile at desktop and phone width. T-a: the kit's 16:9 tile (Finn on the sun and rays, no words). T-b: the catalog
   banner (Finn with the wordmark and tagline). The pick also fixes the embedded size (960×540 unless the mockup shows a
@@ -4075,3 +4079,14 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
   - 8100 re-checked with the fixed build (DLL md5 `b69c8497…`): the wave is swapped, and a custom picture is kept.
 - **Accepted by MI, 2027-01-02.** Next: the test host deploy and device check (HI), the PR text for HI's approval,
   then push and merge (HI).
+- **Test host check (HI, 2027-01-02): all steps pass.** The admin-set tile picture persisted through the update, as
+  intended. After HI deleted it and ran "Refresh Channels", Finn shows in the web client, on the Galaxy Tab S6 Lite and
+  on the Pixel 9.
+- **HI decision 4 built (MI, 2027-01-02).** `TileImageStartupTask` and `WebUiStartupTask` implement
+  `IConfigurableScheduledTask` (`IsHidden` true, `IsEnabled` true, `IsLogged` true).
+  - `StartupTaskVisibilityTests` covers every `IScheduledTask` in the plugin. It failed against the old
+    `WebUiStartupTask`.
+  - Build 0 warnings, 1679 of 1679 tests.
+  - 8100: both tasks ran at startup (the station page registered with File Transformation 3.0.3.0, and the tile check
+    completed). `GET /ScheduledTasks` marks both hidden, `?isHidden=false` leaves them out, and the real Scheduled
+    Tasks page has no Jellywave section.

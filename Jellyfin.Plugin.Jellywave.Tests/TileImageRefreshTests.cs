@@ -271,12 +271,14 @@ public sealed class TileImageRefreshTests : IDisposable
     }
 
     [Fact]
-    public void The_task_runs_at_startup_under_Jellywave()
+    public void The_task_runs_hidden_at_startup_under_Jellywave()
     {
         var task = new TileImageStartupTask(new Server(_folder).Refresh(), NullLogger<TileImageStartupTask>.Instance);
 
         Assert.Equal("Jellywave", task.Category);
         Assert.Equal(TaskTriggerInfoType.StartupTrigger, Assert.Single(task.GetDefaultTriggers()).Type);
+        Assert.True(task.IsHidden);    // not listed under Dashboard → Scheduled Tasks (HI)
+        Assert.True(task.IsEnabled);   // a disabled task would never run
     }
 
     [Fact]

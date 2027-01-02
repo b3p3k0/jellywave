@@ -16,7 +16,7 @@ namespace Jellyfin.Plugin.Jellywave.Web;
 /// the station page is unavailable. The call goes through reflection because plugins cannot reference each other,
 /// and the payload is built with the other plugin's own JSON types so nothing crosses assembly load contexts.
 /// </summary>
-public sealed class WebUiStartupTask : IScheduledTask
+public sealed class WebUiStartupTask : IScheduledTask, IConfigurableScheduledTask
 {
     /// <summary>Stable ids: File Transformation skips an id it already holds, so a second run does not duplicate.</summary>
     private static readonly Guid IndexHtmlId = Guid.Parse("c0b9d1b2-3b2b-4e1a-9d7a-6ca437a05b11");
@@ -49,6 +49,15 @@ public sealed class WebUiStartupTask : IScheduledTask
 
     /// <inheritdoc />
     public string Category => "Jellywave";
+
+    /// <summary>Gets a value indicating whether the task is hidden: it runs at startup but is not listed under Dashboard → Scheduled Tasks (HI, card T1).</summary>
+    public bool IsHidden => true;
+
+    /// <inheritdoc />
+    public bool IsEnabled => true;
+
+    /// <inheritdoc />
+    public bool IsLogged => true;
 
     /// <inheritdoc />
     public Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)

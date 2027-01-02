@@ -33,7 +33,7 @@ The tile image is the embedded `Assets/tile.png` (the catalog banner at 960×540
 and 12.4's `ChannelImageProvider.HasChanged` is true only when the item lacks a supported image. The picture is then
 kept as `metadata/channels/<channel id>/metadata/poster.png`, so a new embedded image alone never reaches a server
 that already has the channel. `TileImageRefresh`, run once at startup by `TileImageStartupTask` (category
-"Jellywave"), closes that gap: when the channel's Primary picture is a local file whose SHA-256 is the wave
+"Jellywave", hidden, see below), closes that gap: when the channel's Primary picture is a local file whose SHA-256 is the wave
 v0.1.0.0 to v0.5.0.0 shipped (`ShippedWaveSha256`, pinned by a test against a copy of that file), it saves
 `tile.png` through `IProviderManager.SaveImage` (which overwrites `poster.png` in place and gives a new image tag,
 so clients fetch it again) and persists the channel with `ItemUpdateType.ImageUpdate`; one Information line. Any
@@ -870,7 +870,9 @@ jellyfin-web has no hook for a plugin page that non-admin users can reach: plugi
 "custom menu links" setting opens external tabs, and CSS cannot navigate. The only maintained way
 in is the third-party File Transformation plugin, which rewrites web files as Jellyfin serves them.
 Jellywave treats it as an optional extra: `WebUiStartupTask` (an `IScheduledTask` on the startup
-trigger, like SeerrFin's) looks for an assembly named `*.FileTransformation`, and when it is absent
+trigger, like SeerrFin's; hidden, like `TileImageStartupTask`: both implement `IConfigurableScheduledTask` with
+`IsHidden` true and `IsEnabled` true, so they run at every start but Dashboard → Scheduled Tasks, which asks for
+`isHidden=false`, does not list them; a disabled task would not run, 12.4 `ScheduledTaskWorker`; HI, card T1) looks for an assembly named `*.FileTransformation`, and when it is absent
 logs one Information line and records `WebUiState.NotInstalled` for the configuration page.
 
 Registration goes through reflection, because plugins cannot reference each other. The other

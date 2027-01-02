@@ -12,7 +12,7 @@ namespace Jellyfin.Plugin.Jellywave.Channels;
 /// Runs <see cref="TileImageRefresh"/> once at startup (card T1), so a server that cached the old tile picture shows the
 /// new one after the plugin update and a restart. A failure is a Warning: the tile keeps its picture and startup goes on.
 /// </summary>
-public sealed class TileImageStartupTask : IScheduledTask
+public sealed class TileImageStartupTask : IScheduledTask, IConfigurableScheduledTask
 {
     private readonly TileImageRefresh _refresh;
     private readonly ILogger<TileImageStartupTask> _logger;
@@ -39,6 +39,15 @@ public sealed class TileImageStartupTask : IScheduledTask
 
     /// <inheritdoc />
     public string Category => "Jellywave";
+
+    /// <summary>Gets a value indicating whether the task is hidden: it runs at startup but is not listed under Dashboard → Scheduled Tasks (HI, card T1).</summary>
+    public bool IsHidden => true;
+
+    /// <inheritdoc />
+    public bool IsEnabled => true;
+
+    /// <inheritdoc />
+    public bool IsLogged => true;
 
     /// <inheritdoc />
     public async Task ExecuteAsync(IProgress<double> progress, CancellationToken cancellationToken)
