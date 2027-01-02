@@ -730,6 +730,6 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - **Reproduce a timing bug as an ordering check, not a race.** A soak can't reliably hit a one-in-40 window in
   minutes. A `FakeLibrary.OnUpdate` hook that asks "does the old file exist right now?" at the moment the item is
   saved failed every time on the old wiring and passed on the fix.
-- **A library fake's constructor picker needs care.** `LiveItemArtwork` has two public constructors, the DI one and a
+- **A registration test must pick the constructor DI picks.** `LiveItemArtwork` has two public constructors, the DI one and a
   delegate one for tests. A registration test has to pick the one DI can build (no delegate parameters), not
   `Single(c => c.IsPublic)`.

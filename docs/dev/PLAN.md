@@ -4135,7 +4135,7 @@ order of image writes for every station item). Branch `cover-race` off main 3c1f
   - `ItemImageSwap` as planned. `NowPlayingService` calls `DeleteReplaced` after both `UpdateItemAsync` calls. The DI
     constructors of `LiveItemArtwork`, `StationLogos` and `StreamCovers` take `ItemImageSwap` in place of
     `IProviderManager`.
-  - Tests: 11 new in `ItemImageSwapTests` (7 swap cases, 1 through the real poller, 4 registration cases for the
+  - Tests: 12 new in `ItemImageSwapTests` (7 swap cases, 1 through the real poller, 4 registration cases for the
     poller and the three savers). Red first against a pass-through stub: 5 failed. The poller test failed with the
     old file already gone at `UpdateItemAsync`. Then green: 1691 of 1691. Build 0 warnings, node harnesses 757 and
     769, `build.sh`, and `check-manifest.sh` printed only "ok" lines.
@@ -4144,3 +4144,14 @@ order of image writes for every station item). Branch `cover-race` off main 3c1f
     under load. No "Deleting previous image" for station items. The item folder holds only `poster.jpg`.
   - No before-fix soak: a one-in-40 window is not reliably hit in minutes. The poller test reproduces the order
     exactly.
+- **RA (separate agent, Charter and Review SOP loaded in full, 2027-01-02): revise, one Required test, code correct.**
+  It checked the Jellyfin claims (the ImageSaver order, audio items uncached, fresh copies from `GetItemList`),
+  failures at each step, concurrency, the `ConditionalWeakTable` lifetime, and that every save path ends in a delete.
+  - R1: nothing tested the plain-stream path's `DeleteReplaced` (its mutation test, dropping the call, passed
+    1691/1691). Added `Through_the_poller_a_plain_stream_s_old_file_exists_…`: the embedded PNG logo replaces a JPEG.
+    It fails when that call is dropped (checked) and passes with it.
+  - Nits: the test count (12, not 11), and the LESSONS bullet title, are fixed. The raw folder comparison fails safe
+    (at worst one stray file), so it stays as is.
+  - Build 0 warnings, 1692 of 1692 tests.
+- **Accepted by MI, 2027-01-02.** Next: the test host deploy and the Do / Look at / Expected table (HI), a soak
+  reading after about a day (MI, read-only), the PR text for HI's approval, then push and merge (HI).
