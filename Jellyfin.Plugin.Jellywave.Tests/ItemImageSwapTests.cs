@@ -256,6 +256,51 @@ public sealed class ItemImageSwapTests : IDisposable
     }
 
     [Fact]
+    public async Task Through_the_poller_a_plain_stream_s_old_file_exists_when_the_item_is_saved_and_goes_after()
+    {
+        // A plain stream without a logo URL gets the embedded logo (PNG) while its item shows a JPEG: a type change on
+        // the plain-stream path (RA R1: the delete after that path's UpdateItemAsync).
+        var library = FakeLibrary.Create();
+        var channel = new Channel { Id = library.IdFor("Channel " + Station, typeof(Channel)), Name = Station };
+        library.Items[channel.Id] = channel;
+        File.WriteAllBytes(Poster("jpg"), [1, 2, 3]);
+        var item = new Audio { ExternalId = "plain", ImageInfos = [new ItemImageInfo { Path = Poster("jpg"), Type = ImageType.Primary }] };
+        library.ListedItems.Add(item);
+        var existedAtSave = new List<bool>();
+        library.OnUpdate = _ => existedAtSave.Add(File.Exists(Poster("jpg")));
+        var saver = new ImageSaverLike(_folder);
+        var swap = new ItemImageSwap(saver.SaveAsync, NullLogger<ItemImageSwap>.Instance);
+        var client = new StationClient(new StubFactory(new StationStub()));
+        var config = new PluginConfiguration
+        {
+            LibraryName = Station,
+            Stations = { new StationDefinition { Id = "plain", Name = "Plain", Kind = StationKind.Stream, StreamUrl = "https://stream.example/a.mp3" } }
+        };
+        var poller = new NowPlayingService(
+            client,
+            new NowPlayingState(),
+            new LiveItemArtwork(client, swap.SaveAsync, NullLogger<LiveItemArtwork>.Instance),
+            new StationLogos(client, swap.SaveAsync, NullLogger<StationLogos>.Instance, TimeProvider.System),
+            new LiveItemFinder(library.Manager, () => new List<IChannel>(), NullLogger<LiveItemFinder>.Instance),
+            new PollerHealth(),
+            new ScheduleCache(client),
+            library.Manager,
+            null!,
+            NullLogger<NowPlayingService>.Instance,
+            () => config,
+            TimeProvider.System,
+            StationDemand.EveryStation(),
+            images: swap);
+
+        await poller.PollOnceAsync(CancellationToken.None);
+
+        Assert.Equal(1, saver.Saves);
+        Assert.Equal([true], existedAtSave);
+        Assert.False(File.Exists(Poster("jpg")));
+        Assert.True(File.Exists(Poster("png")));
+    }
+
+    [Fact]
     public async Task Through_the_poller_the_old_file_exists_when_the_item_is_saved_and_goes_after()
     {
         var library = FakeLibrary.Create();
