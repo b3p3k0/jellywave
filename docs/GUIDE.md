@@ -344,8 +344,8 @@ the show's theme while it is on air, else the station's, as the station's own pl
   one caller: a short wait between requests, one pending at a time, a few per hour for everyone together. A "try
   again later" can be about someone else's request. Likes are shared the same way. A station that turns a
   request down answers in its own words.
-- **The name is free text.** The box starts with your Jellyfin user name; you can change it. Jellywave sends up to
-  40 characters and doesn't check it against your account.
+- **The name is optional free text.** The box starts empty, so your Jellyfin user name never reaches the DJ unless
+  you type it. Jellywave sends up to 40 characters and doesn't check it against your account.
 - **The server records who sent it.** Each accepted request is logged with its request id, user id and station id
   (never the name or text), and only the sender can follow its progress. After a Jellyfin restart the page says
   the station lost track of a pending request.

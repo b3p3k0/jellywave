@@ -1527,9 +1527,6 @@
         var send = form.querySelector('.jellywave-request-send');
         var out = form.querySelector('.jellywave-request-result');
         var client = api();
-        if (client && client.getCurrentUser) {
-            client.getCurrentUser().then(function (u) { if (u && u.Name && !name.value) { name.value = u.Name; } }).catch(function () { /* fine */ });
-        }
         var pollTimer = null;
         var epoch = state.epoch;   // the session and station this header was built for; its requests stop when either changes
         function sameSession() { return checkSession() && isCurrent(epoch); }

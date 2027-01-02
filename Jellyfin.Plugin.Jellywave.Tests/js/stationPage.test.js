@@ -311,6 +311,7 @@ async function open(options) {
     getJSON: url => request('GET', url),
     ajax: o => request(o.type, o.url, o.data),
     getImageUrl: (id, o) => 'img/' + id + '?tag=' + o.tag + '&size=' + o.maxWidth,
+    // The page must never copy the Jellyfin user name into the request box: a station may read it on air.
     getCurrentUser: () => Promise.resolve({ Name: 'kevin' }),
     // jellyfin-apiclient 1.11.0: GET and POST DisplayPreferences/{id}?userId=&client= (card C2).
     getDisplayPreferences: (id, userId, app) => request('GET', 'DisplayPreferences/' + id + query({ userId, client: app })),
@@ -1092,11 +1093,13 @@ scenario('a refused or unavailable request keeps the form and shows the station\
 scenario('requests post the header\'s station; the poll names none', async () => {
   const p = await open();
   await playStation(p, 'item-two');
+  await settle();
+  check(p.$('.jellywave-request-name').value === '', 'the name box starts empty, never the Jellyfin user name');
   p.$('.jellywave-request-text').value = 'play something';
   p.$('.jellywave-request').dispatch('submit');
   await settle();
   const post = p.pending('Jellywave/Request')[0];
-  check(post && post.method === 'POST' && post.data.StationId === 'two' && post.data.Text === 'play something' && post.data.Name === 'kevin', 'the request carries the header\'s station');
+  check(post && post.method === 'POST' && post.data.StationId === 'two' && post.data.Text === 'play something' && post.data.Name === '', 'the request carries the header\'s station and no name');
   await p.serve();
   check(p.urls().includes('GET Jellywave/Request/req-two'), 'the status poll carries only the request id');
   check(p.$('.jellywave-request-result').textContent === 'ack for req-two', 'the answer is shown');

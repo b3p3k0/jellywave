@@ -3957,3 +3957,15 @@ approval gates implementation.
   strip both serve `image/png` (292644 and 100834 bytes). Open: the social preview upload (HI, held); pieces 2
   (placeholder scenes) and 3 (the 16:9 tile and the tile-cache fix).
 
+
+## Small fixes (2027-01-02)
+
+HI brings small bugs and tweaks one at a time. Track: fast lane, self-reviewed, one branch and one PR per fix. Each
+line below is one fix, kept for the release changelog.
+
+- **The request box starts empty** (branch `request-name-blank`). The station page no longer copies the signed-in
+  Jellyfin user name into the request form's name box (HI: an account name may be an e-mail address or something a
+  listener would not want read on air). The name stays optional free text; the server already sent an empty name as
+  `""`, and SUB/WAVE accepts it (it falls back to an unnamed listener). Station page harness: the box is empty when the
+  header opens and the request posts `Name: ''`, with the fake client still offering a user name so a prefill would fail
+  the check.
