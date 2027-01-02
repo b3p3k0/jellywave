@@ -36,7 +36,7 @@ echo "== Staging $STAGE =="
 rm -rf "$STAGE" "$STAGE.zip"
 mkdir -p "$STAGE"
 cp "$DIST/publish/$ARTIFACT" "$STAGE/"
-cp "$PROJ/Assets/logo.png" "$STAGE/thumb.png"
+cp "$PROJ/Assets/banner.png" "$STAGE/thumb.png"   # the catalog banner (manifest imageUrl); logo.png is the tile
 
 jq -n \
   --arg category "$(yaml_get category)" \
@@ -60,7 +60,7 @@ if [ "${UPDATE_MANIFEST:-0}" = "1" ]; then
   echo "== Updating manifest.json (UPDATE_MANIFEST=1) =="
   "$ROOT/scripts/update-manifest.sh" "$VERSION" "$CHANGELOG" "$TIMESTAMP"
 else
-  echo "== manifest.json left alone (release workflow owns it; UPDATE_MANIFEST=1 to refresh) =="
+  echo "== manifest.json left alone (the release workflow writes its versions; UPDATE_MANIFEST=1 to refresh) =="
 fi
 
 echo "== Done =="
