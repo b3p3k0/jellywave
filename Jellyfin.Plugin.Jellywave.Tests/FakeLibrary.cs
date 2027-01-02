@@ -60,6 +60,9 @@ public class FakeLibrary : DispatchProxy
     /// <summary>Gets or sets what every item query calls first, with the query's external id (it may throw).</summary>
     public Action<string?>? OnQuery { get; set; }
 
+    /// <summary>Gets or sets what every successful <c>UpdateItemAsync</c> calls with the item, as the item reaches the database.</summary>
+    public Action<BaseItem>? OnUpdate { get; set; }
+
     /// <summary>Gets or sets what every <c>GetItemById</c> calls first (it may throw: a library lock).</summary>
     public Action<Guid>? OnGetById { get; set; }
 
@@ -118,6 +121,7 @@ public class FakeLibrary : DispatchProxy
                     return Task.FromException(new InvalidOperationException("database is locked"));
                 }
 
+                OnUpdate?.Invoke(updated);
                 Updated.Add(updated);
                 return Task.CompletedTask;
             default:
