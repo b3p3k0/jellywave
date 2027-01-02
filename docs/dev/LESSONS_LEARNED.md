@@ -692,3 +692,14 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
 - **GitHub's `/markdown` API has two modes.** `gfm` is comment style (single newlines become line breaks); a README is
   `markdown` mode.
 
+
+## Small fixes (2027-01-02)
+
+- **Keep the fake for a call you remove.** Dropping the request-name prefill made the harness's `getCurrentUser` stub
+  unused, but deleting it would have let a re-added prefill skip itself silently (`if (client.getCurrentUser)`). Kept,
+  the stub still offers a user name, so the empty-box check fails if anyone brings the prefill back (checked: both new
+  checks failed against the old `ui.js`).
+- **A quick live look is not always quick.** Playwright's cached headless shell (1260) on the 8100 server never drew
+  the Live Radio list (spinner forever, direct URL or the nav tab), though the API answered in 0.3 s. For a page-script
+  change, fetching the served `Jellywave/ui.js` and comparing it with the branch proves the deploy; the harness proves
+  the behaviour.

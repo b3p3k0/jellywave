@@ -1022,9 +1022,9 @@ The script (`Web/ui.js`) does five things:
    last title), as a SUB/WAVE bar keeps its last track after a failure.
    `playbackManager.currentItem(player)` throws when no player exists, so the script asks `getCurrentPlayer()` first and
    guards each step.
-3. **Requests.** The form posts text and a free-text name (prefilled with the Jellyfin user name;
-   the listener can change it; the plugin collapses its whitespace, cuts it at 40 characters and
-   otherwise passes it on unchanged) to the
+3. **Requests.** The form posts text and an optional free-text name (the box starts empty: the
+   page never copies the Jellyfin user name into it, since a station may read it on air; the plugin
+   collapses its whitespace, cuts it at 40 characters and otherwise passes it on unchanged) to the
    plugin, which forwards them to the station's `POST /api/request` and maps the receipt (202) or
    the refusal (400, 429 with `retryAfter`, 503) into one outcome object; the page then polls
    `GET /Jellywave/Request/{id}` every three seconds until the station resolves it and shows the
