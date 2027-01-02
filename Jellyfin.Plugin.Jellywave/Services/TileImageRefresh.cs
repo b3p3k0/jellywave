@@ -29,6 +29,9 @@ public sealed class TileImageRefresh
     /// </summary>
     public const string ShippedWaveSha256 = "82ae2108cb70a2709dcd4a23c4f83957b887e0a4fc9c65779abccab5bb457d73";
 
+    /// <summary>The length of that file in bytes: any other length is not the wave, so it is not hashed.</summary>
+    public const long ShippedWaveLength = 30_831;
+
     private readonly Func<ChannelResolution> _resolve;
     private readonly Func<BaseItem, Stream, string, CancellationToken, Task> _saveImage;
     private readonly ILibraryManager _libraryManager;
@@ -82,11 +85,14 @@ public sealed class TileImageRefresh
             return false;
         }
 
-        string hash;
+        string? hash = null;
         var file = File.OpenRead(image.Path);
         await using (file.ConfigureAwait(false))
         {
-            hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false));
+            if (file.Length == ShippedWaveLength)
+            {
+                hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancellationToken).ConfigureAwait(false));
+            }
         }
 
         if (!string.Equals(hash, ShippedWaveSha256, StringComparison.Ordinal))
@@ -110,6 +116,8 @@ public sealed class TileImageRefresh
             await _saveImage(channel, tile, ImageSniffer.Png, CancellationToken.None).ConfigureAwait(false);
         }
 
+        // ChannelManager.GetChannel creates the channel with an empty ParentId and CreateItem(item, null), so the parent is
+        // null here; UpdateItemsAsync accepts that (GetTopFolderContentType(null) is null). GetItemById(Guid.Empty) throws.
         var parent = channel.ParentId == Guid.Empty ? null : _libraryManager.GetItemById(channel.ParentId);
         await _libraryManager.UpdateItemAsync(channel, parent!, ItemUpdateType.ImageUpdate, CancellationToken.None).ConfigureAwait(false);
         _logger.LogInformation("Replaced the old tile picture of {Name} with the current Jellywave tile", channel.Name);

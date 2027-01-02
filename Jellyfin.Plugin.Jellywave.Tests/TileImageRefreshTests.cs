@@ -118,6 +118,7 @@ public sealed class TileImageRefreshTests : IDisposable
     public void The_shipped_wave_is_pinned_by_its_hash()
     {
         Assert.Equal(TileImageRefresh.ShippedWaveSha256, Convert.ToHexStringLower(SHA256.HashData(ShippedWave())));
+        Assert.Equal(TileImageRefresh.ShippedWaveLength, ShippedWave().LongLength);
     }
 
     [Fact]
@@ -216,8 +217,37 @@ public sealed class TileImageRefreshTests : IDisposable
     [Fact]
     public async Task Nothing_happens_when_the_picture_is_remote()
     {
+        // Pins the behaviour, not the IsLocalFile branch alone: File.Exists refuses a URL as well.
         var server = new Server(_folder);
         server.Channel.ImageInfos = [new ItemImageInfo { Path = "https://images.example/tile.png", Type = ImageType.Primary }];
+
+        Assert.False(await server.Refresh().RunAsync(CancellationToken.None));
+        Assert.Empty(server.Saved);
+        Assert.Empty(server.Library.Updated);
+    }
+
+    [Fact]
+    public async Task A_stop_before_the_save_saves_nothing_and_leaves_the_task_as_a_cancellation()
+    {
+        var server = new Server(_folder);
+        server.Poster(ShippedWave());
+        using var stop = new CancellationTokenSource();
+        await stop.CancelAsync();
+        var task = new TileImageStartupTask(server.Refresh(), NullLogger<TileImageStartupTask>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.Refresh().RunAsync(stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task.ExecuteAsync(new Progress<double>(), stop.Token));
+        Assert.Empty(server.Saved);
+        Assert.Empty(server.Library.Updated);
+        Assert.Equal(ShippedWave(), await File.ReadAllBytesAsync(server.PosterPath));
+    }
+
+    [Fact]
+    public async Task A_picture_of_another_length_is_kept()
+    {
+        var server = new Server(_folder);
+        var own = ShippedWave().Concat(new byte[] { 0 }).ToArray();
+        server.Poster(own);
 
         Assert.False(await server.Refresh().RunAsync(CancellationToken.None));
         Assert.Empty(server.Saved);
