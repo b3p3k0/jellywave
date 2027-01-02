@@ -745,7 +745,10 @@
                         // Card P2a: the Logo field. A new station gets a random scene; a link shows when the station has one.
                         scene: isScene(source.LogoScene) ? source.LogoScene : randomScene(adding ? null : source, null),
                         sceneRandom: adding || !isScene(source.LogoScene),
-                        logoMode: (source.LogoUrl || '').trim() ? 'link' : 'scene' };
+                        logoMode: (source.LogoUrl || '').trim() ? 'link' : 'scene',
+                        // The link the picture previews: set when the field is finished (change), not on every keystroke,
+                        // so the browser never asks for each half-typed address (RA S1).
+                        previewUrl: (source.LogoUrl || '').trim() };
                     resetCheck();
                     editorFields(state.editor.draft);
                     setText('editorTitle', adding ? 'Add station' : 'Edit ' + displayName(source));
@@ -810,7 +813,7 @@
                 function renderLogo(kind) {
                     var ed = state.editor;
                     var link = ed.logoMode === 'link';
-                    var url = el('edLogo').value.trim();
+                    var url = ed.previewUrl || '';
                     el('edLogoModeScene').setAttribute('aria-pressed', link ? 'false' : 'true');
                     el('edLogoModeLink').setAttribute('aria-pressed', link ? 'true' : 'false');
                     show('edLogoSceneRow', !link);
@@ -1330,13 +1333,19 @@
                 el('edLogoModeLink').addEventListener('click', function () {
                     if (!state.editor) { return; }
                     state.editor.logoMode = 'link';
+                    state.editor.previewUrl = el('edLogo').value.trim();
                     refreshEditor();
                     el('edLogo').focus();
                 });
+                el('edLogo').addEventListener('change', function () {
+                    if (!state.editor) { return; }
+                    state.editor.previewUrl = el('edLogo').value.trim();
+                    refreshEditor();
+                });
                 el('edLogoThumb').addEventListener('error', function () {
                     var ed = state.editor;
-                    if (!ed || ed.logoMode !== 'link' || ed.previewFailed === el('edLogo').value.trim()) { return; }
-                    ed.previewFailed = el('edLogo').value.trim();
+                    if (!ed || ed.logoMode !== 'link' || !ed.previewUrl || ed.previewFailed === ed.previewUrl) { return; }
+                    ed.previewFailed = ed.previewUrl;
                     refreshEditor();
                 });
                 el('edLogoReroll').addEventListener('click', function () {

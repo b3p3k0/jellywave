@@ -255,4 +255,144 @@ public class StationScenesTests
         Assert.Equal(SceneBytes("crates"), saved[^1].Bytes);
         Assert.Equal(3, saved.Count);
     }
+
+    /// <summary>A SUB/WAVE station without track art whose logo link answers with <see cref="Logo"/> (null: 404).</summary>
+    private sealed class LinkStation : HttpMessageHandler
+    {
+        public const string LogoUrl = "https://img.example/station.png";
+
+        public byte[]? Logo { get; set; } = ImageFixtures.Png(64, 64);
+
+        public int LogoRequests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsoluteUri == LogoUrl)
+            {
+                LogoRequests++;
+                if (Logo is null)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+                }
+
+                var image = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Logo) };
+                image.Content.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+                return Task.FromResult(image);
+            }
+
+            var body = request.RequestUri.AbsolutePath == "/api/now-playing"
+                ? """{"nowPlaying":{"artist":"Artist A","title":"Song A","subsonic_id":"cov1"},"streamOnline":true}"""
+                : null;
+            return Task.FromResult(body is null
+                ? new HttpResponseMessage(HttpStatusCode.BadGateway)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    /// <summary>The poller over one SUB/WAVE station with a logo link (card P2a, RA R2).</summary>
+    private sealed class LinkServer
+    {
+        public LinkServer()
+        {
+            var channel = new Channel { Id = Library.IdFor("Channel SUB/WAVE", typeof(Channel)), Name = "SUB/WAVE" };
+            Library.Items[channel.Id] = channel;
+            Library.ListedItems.Add(Item);
+            var client = new StationClient(new StubFactory(Station));
+            Poller = new NowPlayingService(
+                client,
+                new NowPlayingState(),
+                new LiveItemArtwork(client, SaveAsync, NullLogger<LiveItemArtwork>.Instance),
+                new StationLogos(client, SaveAsync, NullLogger<StationLogos>.Instance, TimeProvider.System),
+                new LiveItemFinder(Library.Manager, () => new List<IChannel>(), NullLogger<LiveItemFinder>.Instance),
+                new PollerHealth(),
+                new ScheduleCache(client),
+                Library.Manager,
+                null!,
+                NullLogger<NowPlayingService>.Instance,
+                () => Config);
+        }
+
+        public FakeLibrary Library { get; } = FakeLibrary.Create();
+
+        public LinkStation Station { get; } = new();
+
+        public Audio Item { get; } = new() { ExternalId = "live" };
+
+        public PluginConfiguration Config { get; } = new()
+        {
+            LibraryName = "SUB/WAVE",
+            Stations = { new StationDefinition { Id = "live", BaseUrl = "http://station-a.example", LogoUrl = LinkStation.LogoUrl, LogoScene = "transistor" } }
+        };
+
+        public NowPlayingService Poller { get; }
+
+        public List<(string Mime, byte[] Bytes)> Saved { get; } = new();
+
+        public bool SaveThrows { get; set; }
+
+        public Task PollAsync() => Poller.PollOnceAsync(CancellationToken.None);
+
+        public int ItemReads() => Library.Queries.Count(q => q.ExternalId == "live");
+
+        private async Task SaveAsync(BaseItem target, Stream stream, string mime, CancellationToken ct)
+        {
+            if (SaveThrows)
+            {
+                throw new IOException("disk full");
+            }
+
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy, ct);
+            Saved.Add((mime, copy.ToArray()));
+            target.SetImagePath(ImageType.Primary, "http://saved.example/" + Saved.Count);
+        }
+    }
+
+    [Fact]
+    public async Task A_sub_wave_station_s_logo_link_is_its_picture_and_the_item_is_read_again_after_the_download()
+    {
+        var server = new LinkServer();
+
+        await server.PollAsync();
+
+        var (mime, bytes) = Assert.Single(server.Saved);
+        Assert.Equal(ImageSniffer.Png, mime);
+        Assert.Equal(server.Station.Logo, bytes);
+        Assert.Equal(1, server.Station.LogoRequests);
+
+        // RA R1: after a download the item is read again before it is written, as a plain stream's. Control: the same poll
+        // with a link that fails downloads nothing to save, so it reads the item once less.
+        var control = new LinkServer();
+        control.Station.Logo = null;
+        await control.PollAsync();
+        Assert.Equal(control.ItemReads() + 1, server.ItemReads());
+    }
+
+    [Fact]
+    public async Task A_sub_wave_station_s_failing_logo_link_shows_its_scene()
+    {
+        var server = new LinkServer();
+        server.Station.Logo = null;
+
+        await server.PollAsync();
+
+        var (mime, bytes) = Assert.Single(server.Saved);
+        Assert.Equal(StationScenes.MimeType, mime);
+        Assert.Equal(SceneBytes("transistor"), bytes);
+    }
+
+    [Fact]
+    public async Task A_sub_wave_logo_whose_save_failed_is_not_downloaded_again_every_poll()
+    {
+        var server = new LinkServer();
+        server.SaveThrows = true;
+        await server.PollAsync();
+        Assert.Equal(1, server.Station.LogoRequests);
+
+        server.SaveThrows = false;
+        await server.PollAsync();
+
+        Assert.Equal(1, server.Station.LogoRequests);   // the failed logo waits FailedLogoRetry; the scene shows meanwhile
+        Assert.Equal(StationScenes.MimeType, Assert.Single(server.Saved).Mime);
+    }
 }

@@ -370,7 +370,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         }
         else
         {
-            // Polling off: every SUB/WAVE item falls back to the default overview and the embedded logo.
+            // Polling off: every SUB/WAVE item falls back to the default overview and its own picture (logo link or Finn scene).
             _state.Clear();
             _asked.Clear();
             _needed.Clear();
@@ -926,10 +926,25 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     private async Task UpdateSubWaveItemAsync(Channel channel, StationSource source, StationKey key, PreparedArtwork? artwork, bool idle, CancellationToken cancellationToken)
     {
         var station = source.Station;
-        var item = _finder.FindLiveItem(channel, station.Id);
-        if (item is null)
+        var existing = _finder.FindLiveItem(channel, station.Id);
+        if (existing is null)
         {
             _logger.LogDebug("Item of station {Name} not created yet; nothing to update", JellywaveChannel.StationName(station));
+            return;
+        }
+
+        // Card P2a: with no cover to show, the station's own picture (its logo link, else its Finn scene). A logo download
+        // happens here, before the instance that is written is read, like a plain stream's (RA R1: StationLogos prepares
+        // before the caller holds a fresh item), so a channel refresh during the download is never written over.
+        PreparedLogo? logo = null;
+        if (artwork is not null && string.Equals(artwork.Key, LiveItemArtwork.LogoKey, StringComparison.Ordinal))
+        {
+            logo = await _logos.PrepareAsync(station, existing.HasImage(ImageType.Primary), cancellationToken).ConfigureAwait(false);
+        }
+
+        var item = logo?.Image is null ? existing : _finder.FindLiveItem(channel, station.Id);
+        if (item is null)
+        {
             return;
         }
 
@@ -953,10 +968,8 @@ public sealed class NowPlayingService : IHostedService, IDisposable
                     updateType |= ItemUpdateType.ImageUpdate;
                     _logger.LogInformation("Station {Name} item cover updated: {Cover}", JellywaveChannel.StationName(station), artwork.Key);
                 }
-                else if (string.Equals(artwork.Key, LiveItemArtwork.LogoKey, StringComparison.Ordinal)
-                    && await _logos.PrepareAsync(station, item.HasImage(ImageType.Primary), cancellationToken).ConfigureAwait(false) is { } logo)
+                else if (logo is not null)
                 {
-                    // Card P2a: no cover to show, so the station's own picture (its logo, else its Finn scene).
                     try
                     {
                         if (await _logos.ApplyAsync(item, logo, cancellationToken).ConfigureAwait(false))
@@ -999,7 +1012,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     }
 
     /// <summary>
-    /// A listed plain stream: its sort name, its overview (its notes, card L8) and its logo (its own logo, else the embedded one). The item is read first only
+    /// A listed plain stream: its sort name, its overview (its notes, card L8) and its logo (its own logo, else its Finn scene). The item is read first only
     /// to see whether it exists and has an image; a logo download then happens before the item is read again, so the
     /// instance written is held for milliseconds.
     /// </summary>
@@ -1075,7 +1088,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
                 if (await _logos.ApplyAsync(item, logo, cancellationToken).ConfigureAwait(false))
                 {
                     updateType |= ItemUpdateType.ImageUpdate;
-                    _logger.LogInformation("Station {Name} item image updated: {Image}", JellywaveChannel.StationName(station), logo.Image is null ? "embedded logo" : "station logo");
+                    _logger.LogInformation("Station {Name} item image updated: {Image}", JellywaveChannel.StationName(station), logo.Image is null ? "Finn scene" : "station logo");
                 }
 
                 EndSaveErrors(station);

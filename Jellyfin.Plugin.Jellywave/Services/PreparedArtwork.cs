@@ -24,10 +24,10 @@ public sealed class PreparedArtwork
     /// <summary>Gets the station id.</summary>
     public string StationId { get; }
 
-    /// <summary>Gets the station origin (<see cref="StationUrls.Origin"/>) of the cover, or null for the embedded logo.</summary>
+    /// <summary>Gets the station origin (<see cref="StationUrls.Origin"/>) of the cover, or null for the station's own picture.</summary>
     public string? Origin { get; }
 
-    /// <summary>Gets the cover id, or <see cref="LiveItemArtwork.LogoKey"/> for the embedded logo.</summary>
+    /// <summary>Gets the cover id, or <see cref="LiveItemArtwork.LogoKey"/> for the station's own picture (its logo link or Finn scene).</summary>
     public string Key { get; }
 
     /// <summary>Gets the downloaded cover, or null when the logo should be used.</summary>

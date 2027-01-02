@@ -365,6 +365,11 @@ public sealed class PluginWiringTests : IDisposable
         Assert.NotEqual("172b37d4d9c547d386b242b7f937e2f5", station.Id);
         Assert.Equal(1, _xml.Saves);
         Assert.Equal(station.Id, Assert.Single(OnDisk().Stations).Id);
+
+        // Card P2a (RA R2): the upgrade keeps the station's logo link and gives it a Finn scene, in that one save.
+        var onDisk = Assert.Single(OnDisk().Stations);
+        Assert.Equal("https://xcsb.live/static/uploads/browser_icon/original.png", onDisk.LogoUrl);
+        Assert.True(Services.StationScenes.IsKnown(onDisk.LogoScene), onDisk.LogoScene);
     }
 
     [Fact]
