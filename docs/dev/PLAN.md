@@ -3969,3 +3969,133 @@ line below is one fix, kept for the release changelog.
   `""`, and SUB/WAVE accepts it (it falls back to an unnamed listener). Station page harness: the box is empty when the
   header opens and the request posts `Name: ''`, with the fake client still offering a user name so a prefill would fail
   the check.
+  **Merged by HI as PR #27 (squash 6aa45a8, 2027-01-02)**, after HI's check on the 8100 dev server (the box empty,
+  placeholder shown).
+
+
+## Branding, piece 3: the Finn tile in My Media and the cached tile picture (2027-01-02)
+
+Role: AA (HI chose option A: the image and the cache fix), then PA; DA (MI) on card T1, a separate RA, acceptance by
+MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's metadata, several commits). Branch
+`tile-finn` off main 6aa45a8. Plan approved by HI 2027-01-02.
+
+- **Goal.** The Live Radio tile in My Media still shows the old SUB/WAVE wave (`Assets/logo.png`) on every existing
+  server. After updating the plugin and restarting, every server shows the new Finn tile, and an admin's own tile
+  picture stays (HI: "I don't want early adopters stuck with the old one, incl. me").
+- **Facts (Jellyfin v12.4 source, the 8100 dev server, the test host; checked 2027-01-02).**
+  - `ChannelManager.GetChannel` refreshes the channel item with default options, and `ChannelImageProvider.HasChanged`
+    is true only when the item has no image. So `GetChannelImage` runs once, when the channel is created, and the
+    picture is kept as `metadata/channels/<channel id>/metadata/poster.png`.
+  - `ImageRefreshOptions.IsReplacingImage` needs `ImageRefreshMode == FullRefresh`, and `POST /Items/{id}/Refresh`
+    defaults `imageRefreshMode` to `None`: `replaceAllImages=true` alone does nothing (likely why the 2026-12-30 test
+    kept the old picture).
+  - The cached `poster.png` on 8100 is byte-identical to `Assets/logo.png` (md5 `2ee95b33…`). `logo.png` has not changed
+    since the first commit, so v0.1.0.0 through v0.5.0.0 all shipped that one file.
+  - `ImageSaver.SaveImage` writes the new file, points the item at it and deletes the old file when the path differs.
+  - `logo.png` is also the picture of every station without a logo (`JellywaveChannel.OpenLogoStream`, used by
+    `StationLogos.ApplyAsync`). It stays: piece 2 replaces that job.
+  - The test host's log line "Could not find file …/poster.png" is not the tile: one station item's cover swap races a
+    client request (5 times in 4 days, about 1 in 80 swaps). Queued as its own small fix.
+- **HI decisions (2027-01-02).**
+  1. Option A: the image and the cache fix, full process.
+  2. **Replace only our old picture.** The startup check swaps the cached picture only when it is byte for byte the wave
+     we shipped; an admin's own upload stays.
+  3. Which image: **T-b, the catalog banner** (2027-01-02). The step 0 mockup showed T-a, T-b and six new no-rays
+     scenes (curl, radio, night, dusk, on air, reef) on the real My Media page. HI picked T-b.
+  4. After acceptance, before the PR (2027-01-02): **hide both Jellywave startup tasks** (the tile check and the
+     station page registration) from Dashboard → Scheduled Tasks. HI did not want a task list entry for work that
+     only matters once after an update. Options were a hidden task, a background service, or a run-once flag; HI
+     chose the hidden task.
+- **Step 0 (gates DA).** A local mockup page: 8100's home page, headless, with each candidate painted into the My Media
+  tile at desktop and phone width. T-a: the kit's 16:9 tile (Finn on the sun and rays, no words). T-b: the catalog
+  banner (Finn with the wordmark and tagline). The pick also fixes the embedded size (960×540 unless the mockup shows a
+  loss). Only the embedded file enters the repo.
+- **Card T1 (DA).**
+  1. `Assets/tile.png` (the pick, 16:9, `optipng`), embedded beside `logo.png`.
+  2. `JellywaveChannel.GetChannelImage` serves `tile.png` (`TileResourceName`, `OpenTileStream()`); `OpenLogoStream` and
+     its callers are unchanged.
+  3. `Services/TileImageRefresh.cs`: resolves the channel with `LiveItemFinder.Resolve` (never creates it). Nothing
+     happens when the entity is missing, the name collides, there is no Primary image, or the image is not a local file
+     that exists. When the file's SHA-256 equals `ShippedWaveSha256`, it saves `tile.png` through a `saveImage`
+     delegate over `IProviderManager.SaveImage` (the `StationLogos` pattern, `CancellationToken.None` for the same
+     reason) and persists with `ILibraryManager.UpdateItemAsync(..., ItemUpdateType.ImageUpdate, ...)`; one Information
+     line. Any other picture is left alone with a Debug line. Channels of earlier tile names are not touched.
+     `Channels/TileImageStartupTask.cs`: an `IScheduledTask` with a startup trigger (like `WebUiStartupTask`); a failure
+     logs a Warning and never stops startup. Both registered in `PluginServiceRegistrator`.
+  4. Tests: the wave is replaced and the item updated once; a custom picture and the new tile are kept (a second run
+     does nothing); no entity, a collision, no image, a missing file: nothing saved; a save failure is logged and stays
+     inside the task; `GetChannelImage` returns a 16:9 PNG; `ShippedWaveSha256` matches a fixture copy of today's
+     `logo.png` (so piece 2 can change `logo.png`).
+  5. Docs: DESIGN (the tile line, the caching facts under "Images."), GUIDE (one line: the tile updates after an update
+     and restart; a picture you set yourself stays), BRAND (a `tile.png` row), LESSONS. The `build.yaml` changelog waits
+     for release prep.
+- **Verification.** .NET build (0 warnings) and tests, both node harnesses, `scripts/build.sh`,
+  `scripts/check-manifest.sh`; the replacement tests fail before `TileImageRefresh` exists. Live on 8100: `poster.png`
+  is the wave before; after the redeploy and restart the log has the Information line, `poster.png` equals `tile.png`
+  and the image tag changes; a second restart replaces nothing; a custom upload survives a restart, and deleting it
+  brings the Finn tile. Test host: its cached tile checked read-only first, then HI deploys and checks the web client,
+  the Galaxy Tab S6 Lite and the Pixel 9 (a numbered table at the time).
+- **Risks.** A client's image cache keeps the wave until the tag changes (the save gives a new tag; verify live). A
+  client reading `poster.png` at the moment of the in-place overwrite could get a short read, once per server.
+  Rollback: revert the PR; servers that already swapped keep the Finn tile.
+- **Out of scope.** The station-cover race; piece 2 (Finn scenes for stations without a logo); release prep.
+- **Git steps.**
+  1. This card (`docs:`), with the PR #27 merge record, on `tile-finn`.
+  2. After HI's pick: `feat:` (asset, channel image, startup check), `test:`, `docs:`, each staged by name.
+  3. A separate RA; a DA fix round if needed; acceptance by MI.
+  4. Push (HI, or MI on HI's word); PR text drafted for HI approval; HI squash-merges.
+  5. Switch to main and pull; MI hands HI the branch delete command.
+- **DA record (MI, 2027-01-02).** `feat:` d377e98, `test:` 3d990fe, then `docs:`.
+  - `Assets/tile.png`: the banner at 960×540 (246 KB; `optipng` gained nothing). `GetChannelImage` serves it through
+    `OpenTileStream`. `TileImageRefresh` and `TileImageStartupTask` as planned.
+  - Deviation: only `TileImageRefresh` is registered in `PluginServiceRegistrator`. Jellyfin finds `IScheduledTask`
+    types in plugin assemblies itself, as it finds `WebUiStartupTask`. A test checks that the task's plugin-typed
+    constructor arguments are registered singletons.
+  - Tests: 13 in `TileImageRefreshTests`. The wave is pinned by `Fixtures/shipped-wave.png`. Red first against a
+    do-nothing stub (3 failed: the replacement, the second run, the failed save), then green: 1676 of 1676. Build 0
+    warnings, node harnesses 757 and 769, `build.sh`, and `check-manifest.sh` printed only "ok" lines.
+  - Live on 8100:
+    - The restart logged "Replaced the old tile picture of Live Radio …". `poster.png` went from `2ee95b33…` (the
+      wave) to `3fd36fb4…` (`tile.png`), which the Images endpoint also serves. The real home page shows the banner.
+    - The station item that falls back to the wave kept it (piece 2).
+    - A second restart replaced nothing.
+    - A custom upload survived a restart. After deleting it, the Finn tile came back only at the next "Refresh
+      Channels" run (run by hand).
+    - Putting the wave back, then restarting, replaced it again, and the image tag changed (`0f6a…` to `91aa…`).
+  - Fact correction: `GetChannel` also runs at every "Refresh Channels" run, not only at creation. It still asks for
+    the picture only when the channel has none.
+  - Test host, read-only: its tile is a custom "RADIO" picture from 2026-10-28 (`d63cf382…`), not the wave, so the
+    check leaves it (HI decision 2). After the deploy it keeps "RADIO" unless HI deletes that picture.
+- **RA (separate agent, Charter and Review SOP loaded in full, 2027-01-02).** Verdict: accept with nits, no code
+  defects. It checked the Jellyfin source claims, the DI deviation, and that every tag v0.1.0.0–v0.5.0.0 shipped the
+  pinned wave.
+  - R1 (required): the settings page still said "The My Media tile always shows the logo" (`configPage.html`, pinned
+    by `configPage.test.js`). It now says the tile shows the Jellywave banner.
+  - S1: hash only a picture of the wave's length (`ShippedWaveLength`, 30,831 bytes).
+  - N1: the remote test's comment now says it pins the behaviour only.
+  - N2: a stop before the save is tested.
+  - N3: the null parent is explained in a comment.
+  - Fix round bbc9e7e: build 0 warnings, 1678 of 1678 tests, node harnesses 757 and 769.
+  - 8100 re-checked with the fixed build (DLL md5 `b69c8497…`): the wave is swapped, and a custom picture is kept.
+- **Accepted by MI, 2027-01-02.** Next: the test host deploy and device check (HI), the PR text for HI's approval,
+  then push and merge (HI).
+- **Test host check (HI, 2027-01-02): all steps pass.** The admin-set tile picture persisted through the update, as
+  intended. After HI deleted it and ran "Refresh Channels", Finn shows in the web client, on the Galaxy Tab S6 Lite and
+  on the Pixel 9.
+- **HI decision 4 built (MI, 2027-01-02).** `TileImageStartupTask` and `WebUiStartupTask` implement
+  `IConfigurableScheduledTask` (`IsHidden` true, `IsEnabled` true, `IsLogged` true).
+  - `StartupTaskVisibilityTests` covers every `IScheduledTask` in the plugin. It failed against the old
+    `WebUiStartupTask`.
+  - Build 0 warnings, 1679 of 1679 tests.
+  - 8100: both tasks ran at startup (the station page registered with File Transformation 3.0.3.0, and the tile check
+    completed). `GET /ScheduledTasks` marks both hidden, `?isHidden=false` leaves them out, and the real Scheduled
+    Tasks page has no Jellywave section.
+- **RA re-check of fbf7f1e (fresh agent, 2027-01-02): accept with nits.**
+  - Suggested 1: a trigger an admin removed on an older version is saved in `ScheduledTasks/<task id>.js` and wins
+    over the defaults (`ScheduledTaskWorker.LoadTriggerSettings`). With the task hidden, no UI can restore it.
+  - MI took option (a), a GUIDE Troubleshooting entry naming the station page task's file
+    (`ee0dc3e0-8bc1-d33d-7487-f055cf36d7e1.js`, id read from 8100). The config folders were checked on the Docker
+    image (`/config/config`) and the test host (`/etc/jellyfin`). Reproduced on 8100: with `[]` saved the station
+    page check did not run; after deleting the file it registered again.
+  - Nits: the DESIGN paragraph was split and now names its section; the visibility test's name and summary say what
+    it covers.

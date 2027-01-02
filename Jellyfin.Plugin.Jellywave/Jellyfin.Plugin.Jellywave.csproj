@@ -33,6 +33,8 @@
     <EmbeddedResource Include="Configuration\configPage.html" />
     <None Remove="Assets\logo.png" />
     <EmbeddedResource Include="Assets\logo.png" />
+    <None Remove="Assets\tile.png" />
+    <EmbeddedResource Include="Assets\tile.png" />
     <None Remove="Web\ui.js" />
     <EmbeddedResource Include="Web\ui.js" />
     <None Remove="Web\ui.css" />

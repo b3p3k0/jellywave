@@ -703,3 +703,20 @@ An external review of v0.3.4.0 (main de8d8dd) found that the trust model had not
   the Live Radio list (spinner forever, direct URL or the nav tab), though the API answered in 0.3 s. For a page-script
   change, fetching the served `Jellywave/ui.js` and comparing it with the branch proves the deploy; the harness proves
   the behaviour.
+
+## Branding, piece 3: the Finn tile (card T1, 2027-01-02)
+
+- **Check the real server's cache before planning how a swap lands.** The plan expected the test host to hold the old
+  wave, but its tile was a custom "RADIO" picture from 2026-10-28, so the check rightly leaves it alone. A read-only md5
+  found this before the deploy, not during the device check.
+- **"Once at creation" was close but wrong.** `ChannelManager.GetChannel` also runs at every "Refresh Channels" run
+  (daily), and it asks for the picture whenever the channel has none. A deleted tile picture comes back at the next run,
+  not after a restart or a `/Channels` listing. Running the task by hand (`RefreshInternetChannels`) showed it.
+- **Replay the early adopter's path on the dev server.** Uploading the old `logo.png` as a "custom" picture puts the
+  exact shipped bytes back. A restart then proves the swap and the image tag change (`0f6a…` to `91aa…`) without
+  reinstalling an old release.
+- **Correction to "A quick live look is not always quick" (small fixes).** The full Chromium 1260
+  (`chromium-1260/chrome-linux64/chrome`, run with `env -u WAYLAND_DISPLAY -u DISPLAY`) draws Jellyfin's pages
+  headless. Only the cached headless shell does not.
+- **`optipng` does almost nothing for flat illustration PNGs** (246.5 KB down to 246.5 KB). The size comes from the
+  resolution: 960×540 instead of 1280×720.

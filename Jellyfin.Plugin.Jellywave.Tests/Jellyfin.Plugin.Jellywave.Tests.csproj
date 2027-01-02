@@ -22,4 +22,9 @@
     <PackageReference Include="Jellyfin.Model" Version="12.4.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The tile picture v0.1.0.0 to v0.5.0.0 shipped (card T1), pinned here so a new Assets/logo.png cannot move it. -->
+    <EmbeddedResource Include="Fixtures\shipped-wave.png" LogicalName="Fixtures.shipped-wave.png" />
+  </ItemGroup>
+
 </Project>

@@ -531,7 +531,7 @@ scenario('L5c help texts', async () => {
   has('SUB/WAVE stations: while someone plays one or has its station page open, the server keeps its item\'s description on the current track, DJ, show and what\'s next (most apps show it when the list is reopened), and the station page shows the live track; otherwise the server asks the station nothing and its item shows its own picture and text. Plain streams: while someone plays one, the server reads the title it sends every 15 seconds for the station page, each time a short extra listener on the station.', 'Show what\'s playing (L6: SUB/WAVE now playing and plain-stream titles, the extra listener)');
   has('Now playing</h3>', 'L6 the heading covers both kinds (L13: a heading inside Advanced)');
   has('<span>Show what\'s playing</span>', 'L6 the checkbox label');
-  has('Uses each track\'s cover as the station\'s picture. Without it, or when a track has no art, the Jellywave logo shows. The My Media tile always shows the logo.', 'Track cover art');
+  has('Uses each track\'s cover as the station\'s picture. Without it, or when a track has no art, the Jellywave logo shows. The My Media tile shows the Jellywave banner.', 'Track cover art');
   // Card U1: the repository URL is back, but only in the grey "Not installed" line (the help text stays short).
   check(flat.split('iamparadox.dev').length === 2 && flat.includes(': add the repository https://www.iamparadox.dev/jellyfin/plugins/manifest.json (Dashboard')
     && !flat.includes('2026-10-27') && !flat.includes('not in its catalog') && !/block list names/.test(flat),
