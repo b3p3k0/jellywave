@@ -454,7 +454,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
             _asked.Remove(id);
         }
 
-        _logos.Retain(streamIds);
+        _logos.Retain(sources.Select(s => s.Station.Id).ToHashSet(StringComparer.Ordinal));
         _covers?.Retain(streamIds);
         _saveErrors.Retain(sources.Select(s => s.Station.Id).ToHashSet(StringComparer.Ordinal));
     }
@@ -948,8 +948,28 @@ public sealed class NowPlayingService : IHostedService, IDisposable
             {
                 if (await _artwork.ApplyAsync(item, artwork, cancellationToken).ConfigureAwait(false))
                 {
+                    // A cover replaced the station's own picture: StationLogos saves it again when the cover goes.
+                    _logos.Forget(station.Id);
                     updateType |= ItemUpdateType.ImageUpdate;
                     _logger.LogInformation("Station {Name} item cover updated: {Cover}", JellywaveChannel.StationName(station), artwork.Key);
+                }
+                else if (string.Equals(artwork.Key, LiveItemArtwork.LogoKey, StringComparison.Ordinal)
+                    && await _logos.PrepareAsync(station, item.HasImage(ImageType.Primary), cancellationToken).ConfigureAwait(false) is { } logo)
+                {
+                    // Card P2a: no cover to show, so the station's own picture (its logo, else its Finn scene).
+                    try
+                    {
+                        if (await _logos.ApplyAsync(item, logo, cancellationToken).ConfigureAwait(false))
+                        {
+                            updateType |= ItemUpdateType.ImageUpdate;
+                            _logger.LogInformation("Station {Name} item cover updated: {Cover}", JellywaveChannel.StationName(station), logo.Image is null ? "Finn scene" : "station logo");
+                        }
+                    }
+                    catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is not OperationCanceledException)
+                    {
+                        _logos.SaveFailed(logo);
+                        throw;
+                    }
                 }
 
                 EndSaveErrors(station);

@@ -31,8 +31,8 @@
   <ItemGroup>
     <None Remove="Configuration\configPage.html" />
     <EmbeddedResource Include="Configuration\configPage.html" />
-    <None Remove="Assets\logo.png" />
-    <EmbeddedResource Include="Assets\logo.png" />
+    <None Remove="Assets\scenes\*.jpg" />
+    <EmbeddedResource Include="Assets\scenes\*.jpg" />
     <None Remove="Assets\tile.png" />
     <EmbeddedResource Include="Assets\tile.png" />
     <None Remove="Web\ui.js" />

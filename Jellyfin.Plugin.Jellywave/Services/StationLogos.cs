@@ -14,12 +14,13 @@ using Microsoft.Extensions.Logging;
 namespace Jellyfin.Plugin.Jellywave.Services;
 
 /// <summary>
-/// Keeps the Primary image of the plain streams' items (card L2; every SUB/WAVE item gets its track art from
-/// <see cref="LiveItemArtwork"/> since card L4): a stream's own logo, downloaded by the plugin from
-/// <see cref="StationDefinition.LogoUrl"/> through <see cref="StationClient.GetLogoAsync"/> (no redirects, 8 s, 4 MB,
-/// <see cref="ImageSniffer"/>), and the embedded logo for a stream without a usable logo. Never through Jellyfin's
-/// <c>ImageUrl</c>, which Jellyfin fetches with its own client.
-/// A logo is known by its key (station id, kind and logo URL). It is downloaded again only when the key changes or the
+/// Keeps a station's own picture on its item (card L2): a plain stream's picture, and since card P2a a SUB/WAVE
+/// station's picture while it is idle or its track has no cover (its track art comes from <see cref="LiveItemArtwork"/>).
+/// The picture is the station's logo, downloaded by the plugin from <see cref="StationDefinition.LogoUrl"/> through
+/// <see cref="StationClient.GetLogoAsync"/> (no redirects, 8 s, 4 MB, <see cref="ImageSniffer"/>), or its Finn scene
+/// (<see cref="StationScenes"/>) when it has no usable logo. Never through Jellyfin's <c>ImageUrl</c>, which Jellyfin
+/// fetches with its own client.
+/// A logo is known by its key (station id, kind, logo URL and scene). It is downloaded again only when the key changes or the
 /// item has lost its Primary image. A logo that fails (refused URL excluded: that one never downloads) is remembered for
 /// <see cref="FailedLogoRetry"/>, so a broken logo costs one request per period, not one per poll.
 /// Two steps, like <see cref="LiveItemArtwork"/>: <see cref="PrepareAsync"/> downloads before the caller holds a fresh item,
@@ -37,7 +38,7 @@ public sealed class StationLogos
     /// <summary>Logo status (<see cref="Status"/>): the stream's own logo is applied to its item.</summary>
     public const string StatusOwn = "own";
 
-    /// <summary>Logo status: the stream has no logo URL, so its item shows the embedded logo.</summary>
+    /// <summary>Logo status: the station has no logo URL, so its item shows its Finn scene.</summary>
     public const string StatusEmbedded = "embedded";
 
     /// <summary>Logo status: the stream's logo is waiting for its download (the poll budget, or the item is not created yet).</summary>
@@ -46,12 +47,12 @@ public sealed class StationLogos
     /// <summary>Logo status: the logo URL is refused, or the logo failed (download or save) and is tried again later.</summary>
     public const string StatusFailed = "failed";
 
-    private const string RefusedLogoTemplate = "Logo URL of station {Name} is not allowed ({Reason}); the item shows the embedded logo";
-    private const string FailedLogoTemplate = "Logo of station {Name} could not be used ({Reason}); the item shows the embedded logo and the logo is tried again later";
+    private const string RefusedLogoTemplate = "Logo URL of station {Name} is not allowed ({Reason}); the item shows its Finn scene";
+    private const string FailedLogoTemplate = "Logo of station {Name} could not be used ({Reason}); the item shows its Finn scene and the logo is tried again later";
 
     /// <summary>
     /// How long a logo that failed (unreachable, a redirect, not an image, too large) is not asked for again; the item
-    /// shows the embedded logo meanwhile. The card 17 pattern (<see cref="LiveItemArtwork.MissingCoverRetry"/>).
+    /// shows its Finn scene meanwhile. The card 17 pattern (<see cref="LiveItemArtwork.MissingCoverRetry"/>).
     /// </summary>
     public static readonly TimeSpan FailedLogoRetry = TimeSpan.FromMinutes(30);
 
@@ -92,16 +93,15 @@ public sealed class StationLogos
     }
 
     /// <summary>
-    /// Gets the logo key of a station: its id, its kind and, for a plain stream, its logo URL (trimmed). A change of any
-    /// of them is a different logo.
+    /// Gets the logo key of a station: its id, its kind, its logo URL (trimmed, either kind since card P2a) and its Finn
+    /// scene. A change of any of them is a different picture.
     /// </summary>
     /// <param name="station">The station.</param>
     /// <returns>The key.</returns>
     public static string KeyOf(StationDefinition station)
     {
         ArgumentNullException.ThrowIfNull(station);
-        var logoUrl = station.Kind == StationKind.Stream ? station.LogoUrl?.Trim() : null;
-        return string.Join('\n', station.Id, station.Kind.ToString(), logoUrl ?? string.Empty);
+        return string.Join('\n', station.Id, station.Kind.ToString(), station.LogoUrl?.Trim() ?? string.Empty, StationScenes.For(station));
     }
 
     /// <summary>
@@ -119,7 +119,8 @@ public sealed class StationLogos
     /// Decides which image a station's item should get and downloads the station's logo when it has to, within the
     /// poll's download budget (<see cref="BeginPoll"/>); a download over budget is left for a later poll.
     /// </summary>
-    /// <param name="station">A listed plain stream (a SUB/WAVE station gets the embedded logo).</param>
+    /// <param name="station">A listed station, either kind: a plain stream's picture, or a SUB/WAVE station's picture when
+    /// it is idle or its track has no cover.</param>
     /// <param name="itemHasImage">Whether the item, as just read, has a Primary image.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>What to save, or null when the item already shows the right image or the download has to wait.</returns>
@@ -137,8 +138,8 @@ public sealed class StationLogos
             failing = _failedUntil.TryGetValue(key, out var until) && now < until;
         }
 
-        var embedded = embeddedApplied ? null : new PreparedLogo(station.Id, key, null);
-        if (station.Kind != StationKind.Stream || string.IsNullOrWhiteSpace(station.LogoUrl))
+        var embedded = embeddedApplied ? null : new PreparedLogo(station.Id, key, null, StationScenes.For(station));
+        if (string.IsNullOrWhiteSpace(station.LogoUrl))
         {
             _warnings.End(station.Id);
             return embedded;
@@ -164,8 +165,8 @@ public sealed class StationLogos
         {
             if (_downloadsLeft <= 0)
             {
-                // Over budget: the real logo waits for a later poll, but an item with no image gets the embedded logo now
-                // (an applied embedded logo does not stop the later download).
+                // Over budget: the real logo waits for a later poll, but an item with no image gets its Finn scene now
+                // (an applied scene does not stop the later download).
                 return itemHasImage ? null : embedded;
             }
 
@@ -224,14 +225,14 @@ public sealed class StationLogos
         cancellationToken.ThrowIfCancellationRequested();
         if (prepared.Image is null)
         {
-            using var logo = JellywaveChannel.OpenLogoStream();
-            if (logo is null)
+            using var scene = StationScenes.Open(prepared.Scene);
+            if (scene is null)
             {
-                _logger.LogError("Embedded logo resource is missing from the assembly; the item keeps its current image");
+                _logger.LogError("Finn scene {Scene} is missing from the assembly; the item keeps its current image", prepared.Scene);
                 return false;
             }
 
-            await _saveImage(item, logo, ImageSniffer.Png, CancellationToken.None).ConfigureAwait(false);
+            await _saveImage(item, scene, StationScenes.MimeType, CancellationToken.None).ConfigureAwait(false);
         }
         else
         {
@@ -249,7 +250,7 @@ public sealed class StationLogos
 
     /// <summary>
     /// Records that saving a prepared logo failed (metadata folder not writable, disk full): a downloaded logo joins the
-    /// negative cache, so the next polls show the embedded logo instead of downloading it again every poll.
+    /// negative cache, so the next polls show the Finn scene instead of downloading it again every poll.
     /// </summary>
     /// <param name="prepared">The logo whose save failed.</param>
     public void SaveFailed(PreparedLogo prepared)
@@ -279,10 +280,10 @@ public sealed class StationLogos
     }
 
     /// <summary>
-    /// Drops what is remembered about stations that are no longer listed plain streams (applied logos, warning streaks), so
+    /// Drops what is remembered about stations that are no longer listed (applied logos, warning streaks), so
     /// a station that comes back, or changes kind and back, decides its image afresh.
     /// </summary>
-    /// <param name="listedIds">The ids of the plain streams listed now.</param>
+    /// <param name="listedIds">The ids of the stations listed now, both kinds (card P2a).</param>
     public void Retain(IReadOnlySet<string> listedIds)
     {
         ArgumentNullException.ThrowIfNull(listedIds);
@@ -300,7 +301,7 @@ public sealed class StationLogos
     }
 
     /// <summary>
-    /// Says what a plain stream's item shows, for the configuration page (card L4): <see cref="StatusOwn"/>,
+    /// Says what a station's own picture is, for the configuration page (card L4; both kinds since P2a): <see cref="StatusOwn"/>,
     /// <see cref="StatusEmbedded"/>, <see cref="StatusDeferred"/> or <see cref="StatusFailed"/>. Never the URL.
     /// </summary>
     /// <param name="station">A listed plain stream.</param>
@@ -308,7 +309,7 @@ public sealed class StationLogos
     public string Status(StationDefinition station)
     {
         ArgumentNullException.ThrowIfNull(station);
-        if (station.Kind != StationKind.Stream || string.IsNullOrWhiteSpace(station.LogoUrl))
+        if (string.IsNullOrWhiteSpace(station.LogoUrl))
         {
             return StatusEmbedded;
         }

@@ -92,6 +92,27 @@ public class JellywaveWebController : ControllerBase
     public IActionResult Style() => Asset(WebUiTransforms.StyleResource, "text/css");
 
     /// <summary>
+    /// A Finn scene (card P2a), for the configuration page's Logo field. Anonymous like the script: an image tag cannot
+    /// send the session's token, and the scenes are the plugin's own public artwork. Only the nine known names answer.
+    /// </summary>
+    /// <param name="name">The scene name (<see cref="StationScenes.Names"/>).</param>
+    /// <returns>The JPEG, or 404.</returns>
+    [HttpGet("Scenes/{name}")]
+    [AllowAnonymous]
+    [Produces(StationScenes.MimeType)]
+    public IActionResult Scene([FromRoute] string name)
+    {
+        var stream = StationScenes.Open(name);
+        if (stream is null)
+        {
+            return NotFound();
+        }
+
+        Response.Headers[HeaderNames.CacheControl] = "public, max-age=" + (int)AssetCacheLifetime.TotalSeconds;
+        return File(stream, StationScenes.MimeType);
+    }
+
+    /// <summary>
     /// Every listed station for the station page, in grid order with its kind (users who can see the channel; card L8):
     /// ids, names, item ids, image tags and the header fields. Never a stream or station URL; a plain stream's website is
     /// the one link. The SUB/WAVE station routes still refuse a plain stream's id (404).

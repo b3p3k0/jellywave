@@ -42,7 +42,6 @@ public class JellywaveChannel : IChannel
 
     private const string FallbackStationName = ConfigMigration.LegacyFallbackTileName;
     private const string ItemNameSuffix = " — Live";
-    private const string LogoResourceName = "Jellyfin.Plugin.Jellywave.Assets.logo.png";
     private const string TileResourceName = "Jellyfin.Plugin.Jellywave.Assets.tile.png";
     private const string ListenPagePath = "listen";
     private const int BitsPerKilobit = 1000;
@@ -243,12 +242,6 @@ public class JellywaveChannel : IChannel
     public IEnumerable<ImageType> GetSupportedChannelImages() => [ImageType.Primary];
 
     /// <summary>
-    /// Opens the embedded station logo (PNG). Also used as the live item's cover when the station has no art.
-    /// </summary>
-    /// <returns>The stream, or null when the resource is missing from the assembly.</returns>
-    public static Stream? OpenLogoStream() => typeof(JellywaveChannel).Assembly.GetManifestResourceStream(LogoResourceName);
-
-    /// <summary>
     /// Opens the embedded tile picture (PNG, 16:9): the tile's Primary image in My Media (card T1).
     /// </summary>
     /// <returns>The stream, or null when the resource is missing from the assembly.</returns>
@@ -391,6 +384,7 @@ public class JellywaveChannel : IChannel
                 station.StreamPath,
                 station.StreamUrl,
                 station.LogoUrl,
+                station.LogoScene,
                 station.Tagline,
                 station.Genre,
                 station.Notes,

@@ -42,6 +42,7 @@ public class StationDefinition
         StreamPath = DefaultStreamPath;
         StreamUrl = string.Empty;
         LogoUrl = string.Empty;
+        LogoScene = string.Empty;
         Tagline = string.Empty;
         Genre = string.Empty;
         Notes = string.Empty;
@@ -95,9 +96,17 @@ public class StationDefinition
     public string StreamUrl { get; set; }
 
     /// <summary>
-    /// Gets or sets an optional logo URL (<see cref="StationKind.Stream"/> only).
+    /// Gets or sets an optional logo URL, for either kind (card P2a): the station's picture when set, otherwise its Finn
+    /// scene. For a SUB/WAVE station it is the picture shown when the station is idle or a track has no cover.
     /// </summary>
     public string LogoUrl { get; set; }
+
+    /// <summary>
+    /// Gets or sets the station's Finn scene (<see cref="Services.StationScenes.Names"/>), shown when it has no logo of its
+    /// own. Picked at random by the configuration page; a station saved or loaded without one gets one
+    /// (<see cref="Services.StationScenes.AssignMissing"/>).
+    /// </summary>
+    public string LogoScene { get; set; }
 
     /// <summary>
     /// Gets or sets the station tagline.
