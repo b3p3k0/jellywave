@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Serialization;
 using Jellyfin.Plugin.Jellywave.Channels;
 using Jellyfin.Plugin.Jellywave.Configuration;
+using Jellyfin.Plugin.Jellywave.Services;
 using MediaBrowser.Common.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -182,14 +183,21 @@ public sealed class StationRekeyTests : IDisposable
     }
 
     [Fact]
-    public void A_list_without_public_ids_is_not_saved_at_start()
+    public void A_list_without_public_ids_is_saved_once_for_its_scenes_and_then_not_again()
     {
         File.WriteAllText(ConfigFile, PublicIds.Replace("<Id>live</Id>", "<Id>5d1e0c0b9a7f4e3c8b2a1f0e9d8c7b6a</Id>", StringComparison.Ordinal)
             .Replace("<Id>" + FormerKexp + "</Id>", "<Id>a1b2c3d4e5f60718293a4b5c6d7e8f90</Id>", StringComparison.Ordinal));
 
-        NewPlugin();
+        var plugin = NewPlugin();
 
-        Assert.Equal(0, _xml.Saves);
+        // Card P2a: the file predates Finn scenes, so the start gives each station one and saves once, keeping the ids.
+        Assert.Equal(1, _xml.Saves);
+        Assert.All(plugin.Configuration.Stations, st => Assert.True(StationScenes.IsKnown(st.LogoScene), st.Id));
+        Assert.Contains(plugin.Configuration.Stations, st => st.Id == "5d1e0c0b9a7f4e3c8b2a1f0e9d8c7b6a");
+
+        NewPlugin();   // a restart finds nothing to do
+
+        Assert.Equal(1, _xml.Saves);
     }
 
     [Fact]
@@ -229,5 +237,31 @@ public sealed class StationRekeyTests : IDisposable
         using var stream = File.OpenRead(ConfigFile);
         using var reader = XmlReader.Create(stream);
         return (PluginConfiguration)new XmlSerializer(typeof(PluginConfiguration)).Deserialize(reader)!;
+    }
+
+    [Fact]
+    public void A_fresh_install_gives_each_starter_its_own_scene_in_its_one_save()
+    {
+        var plugin = NewPlugin();
+
+        Assert.Equal(1, _xml.Saves);
+        var scenes = OnDisk().Stations.Select(st => st.LogoScene).ToArray();
+        Assert.All(scenes, sc => Assert.True(StationScenes.IsKnown(sc), sc));
+        Assert.Equal(scenes.Length, scenes.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(scenes, plugin.Configuration.Stations.Select(st => st.LogoScene));
+    }
+
+    [Fact]
+    public void A_page_save_gives_a_station_posted_without_a_scene_one_other_stations_do_not_hold()
+    {
+        var plugin = NewPlugin();
+        var posted = ConfigurationFile.Copy(plugin.Configuration);
+        posted.Stations.Add(new StationDefinition { Id = "0a1b2c3d4e5f60718293a4b5c6d7e8f9", Kind = StationKind.Stream, StreamUrl = "https://cdn.example/new.mp3", SortOrder = 9 });
+
+        plugin.UpdateConfiguration(posted);
+
+        var saved = OnDisk().Stations;
+        Assert.True(StationScenes.IsKnown(saved[^1].LogoScene));
+        Assert.Equal(saved.Count, saved.Select(st => st.LogoScene).Distinct(StringComparer.Ordinal).Count());
     }
 }

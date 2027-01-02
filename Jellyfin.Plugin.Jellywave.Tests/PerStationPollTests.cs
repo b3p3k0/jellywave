@@ -252,7 +252,7 @@ public class PerStationPollTests
 
         Assert.Equal(new[] { "image/jpeg" }, server.SavedFor("a"));
         Assert.Equal(new[] { "image/jpeg" }, server.SavedFor("b"));
-        Assert.Equal(new[] { "image/png" }, server.SavedFor("c"));
+        Assert.Equal(new[] { "image/jpeg" }, server.SavedFor("c"));
         Assert.Equal(("cov1", "cov1", LiveItemArtwork.LogoKey), (server.Artwork.Applied("a"), server.Artwork.Applied("b"), server.Artwork.Applied("c")));
     }
 
@@ -273,7 +273,7 @@ public class PerStationPollTests
 
         // b: its own state, health and item only.
         Assert.Equal(JellywaveChannel.DefaultOverview, server.Overview("b"));
-        Assert.Equal(new[] { "image/jpeg", "image/png" }, server.SavedFor("b"));
+        Assert.Equal(new[] { "image/jpeg", "image/jpeg" }, server.SavedFor("b"));
         Assert.Same(NowPlayingSnapshot.Nothing, server.State.Snapshot(server.Key("b")));
         var b = server.Health.Snapshot(server.Key("b"));
         Assert.Equal((false, StationFailures.CouldNotConnect), (b.Reachable, b.LastError));
@@ -484,7 +484,7 @@ public class PerStationPollTests
         {
             Assert.Equal(JellywaveChannel.DefaultOverview, server.Overview(id));
             Assert.Same(NowPlayingSnapshot.Nothing, server.State.Snapshot(server.Key(id)));
-            Assert.Equal("image/png", server.SavedFor(id).Last());
+            Assert.Equal("image/jpeg", server.SavedFor(id).Last());   // the Finn scene
         });
     }
 
@@ -643,7 +643,7 @@ public class PerStationPollTests
         await server.PollAsync();
 
         Assert.Equal(JellywaveChannel.DefaultOverview, server.Overview("b"));
-        Assert.Equal(new[] { "image/jpeg", "image/png" }, server.SavedFor("b"));
+        Assert.Equal(new[] { "image/jpeg", "image/jpeg" }, server.SavedFor("b"));
     }
 
     [Fact]
@@ -656,7 +656,7 @@ public class PerStationPollTests
 
         await server.PollAsync();
 
-        Assert.Equal(new[] { "image/png" }, server.SavedFor("a"));
+        Assert.Equal(new[] { "image/jpeg" }, server.SavedFor("a"));
         Assert.Equal(0, server.Http.Count("a.example/api/cover/cov1"));
     }
 

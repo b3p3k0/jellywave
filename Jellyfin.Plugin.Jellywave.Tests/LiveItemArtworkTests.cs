@@ -78,18 +78,20 @@ public class LiveItemArtworkTests
     }
 
     [Fact]
-    public async Task Fresh_start_with_no_track_saves_the_logo_once()
+    public async Task Fresh_start_with_no_track_records_the_logo_and_leaves_its_save_to_StationLogos()
     {
+        // Card P2a: the station's own picture (its logo or Finn scene) is saved by StationLogos; the cover keeper only
+        // records that it is showing, so a cover that comes back is saved again.
         var h = new Harness();
         var prepared = await h.Artwork.PrepareAsync("live", Base, null, CancellationToken.None);
         Assert.Equal(LiveItemArtwork.LogoKey, prepared.Key);
-        Assert.True(await h.Artwork.ApplyAsync(h.Item, prepared, CancellationToken.None));
-        Assert.Equal(["image/png"], h.Saved);
+        Assert.False(await h.Artwork.ApplyAsync(h.Item, prepared, CancellationToken.None));
+        Assert.Empty(h.Saved);
         Assert.Equal(LiveItemArtwork.LogoKey, h.Artwork.Applied("live"));
 
         prepared = await h.Artwork.PrepareAsync("live", Base, null, CancellationToken.None);
         Assert.False(await h.Artwork.ApplyAsync(h.Item, prepared, CancellationToken.None));
-        Assert.Single(h.Saved);
+        Assert.Empty(h.Saved);
         Assert.Equal(0, h.Handler.Requests);
     }
 
@@ -117,13 +119,13 @@ public class LiveItemArtworkTests
         var h = new Harness();
         var prepared = await h.Artwork.PrepareAsync("live", Base, "no-art", CancellationToken.None);
         Assert.Equal(LiveItemArtwork.LogoKey, prepared.Key);
-        Assert.True(await h.Artwork.ApplyAsync(h.Item, prepared, CancellationToken.None));
-        Assert.Equal(["image/png"], h.Saved);
+        Assert.False(await h.Artwork.ApplyAsync(h.Item, prepared, CancellationToken.None));   // StationLogos saves the picture
+        Assert.Empty(h.Saved);
 
         // Same track, next poll: the missing cover is remembered, so the station is not asked again and nothing is saved.
         prepared = await h.Artwork.PrepareAsync("live", Base, "no-art", CancellationToken.None);
         Assert.False(await h.Artwork.ApplyAsync(h.Item, prepared, CancellationToken.None));
-        Assert.Single(h.Saved);
+        Assert.Empty(h.Saved);
         Assert.Equal(1, h.Handler.Requests);
     }
 
@@ -179,11 +181,12 @@ public class LiveItemArtworkTests
         }, NullLogger<LiveItemArtwork>.Instance);
         using var poll = new CancellationTokenSource();
 
-        Assert.True(await artwork.ApplyAsync(new Audio(), LiveItemArtwork.Logo("live"), poll.Token));
+        PreparedArtwork Cover(string id) => new(id, "http://station.example", "cov1", new StationImage("image/jpeg", ImageFixtures.For("image/jpeg")));
+        Assert.True(await artwork.ApplyAsync(new Audio(), Cover("live"), poll.Token));
         Assert.False(Assert.Single(tokens).CanBeCanceled);
 
         await poll.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => artwork.ApplyAsync(new Audio(), LiveItemArtwork.Logo("other"), poll.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => artwork.ApplyAsync(new Audio(), Cover("other"), poll.Token));
         Assert.Single(tokens);
     }
 }

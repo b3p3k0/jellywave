@@ -115,7 +115,7 @@ public class LiveItemArtworkOriginTests
         }
 
         Assert.Single(h.Station.Seen);
-        Assert.Equal(["image/png"], h.Saved);
+        Assert.Empty(h.Saved);   // the logo itself is StationLogos's save (card P2a)
     }
 
     [Fact]

@@ -281,6 +281,69 @@ scenario('reorder and remove', async () => {
   check(p.rows().length === 2, 'confirmed Remove removes it');
 });
 
+// Card P2a, layout A: the Logo field for both kinds, a random scene no other station holds, re-roll, and the link round trip.
+scenario('card P2a: the Logo field', async () => {
+  const config = baseConfig();
+  config.Stations = [
+    { Id: 'live', Name: 'IHateRadio', Kind: 'SubWave', Enabled: true, SortOrder: 0, BaseUrl: 'http://r.example.org:7700', StreamPath: '/stream.mp3', Codec: 'mp3', Container: 'mp3', BitrateKbps: 192, LogoScene: 'dj' },
+    { Id: 'b', Name: 'Paradise', Kind: 'Stream', Enabled: true, SortOrder: 1, StreamUrl: 'https://s.example.org/x.aac', Codec: 'aac', Container: 'aac', BitrateKbps: 128, LogoUrl: '', LogoScene: 'campfire' },
+    { Id: 'c', Name: 'Other', Kind: 'Stream', Enabled: true, SortOrder: 2, StreamUrl: 'https://s.example.org/y.mp3', Codec: 'mp3', Container: 'mp3', LogoUrl: '', LogoScene: 'crates' }
+  ];
+  const held = ['dj', 'campfire', 'crates'];
+  const p = await open(config);
+  const thumbScene = () => p.$('edLogoThumb').src.replace(/^Jellywave\/Scenes\//, '');
+
+  p.$('btnAdd').click();
+  check(p.$('edLogoBox').style.display === '', 'P2a: the Logo field shows while adding');
+  check(p.$('edLogoModeScene').attrs['aria-pressed'] === 'true' && p.$('edLogoModeLink').attrs['aria-pressed'] === 'false', 'P2a: a new station starts on its Finn scene');
+  check(p.$('edLogoSceneRow').style.display === '' && p.$('edLogoLinkRow').style.display === 'none', 'P2a: the scene row shows, the link row does not');
+  const first = thumbScene();
+  check(/^Jellywave\/Scenes\/[a-z]+$/.test(p.$('edLogoThumb').src) && !held.includes(first), 'P2a: the random scene is one no other station holds');
+  check(p.$('edLogoSceneNote').textContent.includes('picked at random'), 'P2a: the note says the scene was picked at random');
+  let previous = first;
+  let distinct = true;
+  for (let i = 0; i < 30; i++) {
+    p.$('edLogoReroll').click();
+    const now = thumbScene();
+    if (now === previous || held.includes(now)) { distinct = false; }
+    previous = now;
+  }
+  check(distinct, 'P2a: Another scene always moves to a different scene no other station holds');
+  p.$('btnEdCancel').click();
+
+  p.rowButton('Edit', 1).click();
+  check(thumbScene() === 'campfire' && p.$('edLogoSceneNote').textContent === 'Campfire.', 'P2a: a station opens on its own scene, not a random one');
+  p.$('edLogoModeLink').click();
+  check(p.$('edLogoModeLink').attrs['aria-pressed'] === 'true' && p.$('edLogoLinkRow').style.display === '' && p.env.focused === p.$('edLogo'), 'P2a: Link shows the URL box and focuses it');
+  p.type('edLogo', 'https://img.example.org/p.png');
+  check(p.$('edLogoThumb').src === 'https://img.example.org/p.png', 'P2a: the picture previews the link');
+  p.$('edLogoThumb').fire('error');
+  check(thumbScene() === 'campfire' && p.$('edLogoHelp').textContent.includes('could not show the picture'), 'P2a: a link this browser cannot load previews as the scene and says the server fetches it');
+  p.type('edLogo', 'https://img.example.org/p2.png');
+  check(p.$('edLogoThumb').src === 'https://img.example.org/p2.png', 'P2a: a changed link is tried again');
+  p.type('edLogo', 'https://img.example.org/p.png');
+  p.$('btnEdOk').click();
+  await p.save();
+  let saved = p.env.saved.Stations.find(s => s.Id === 'b');
+  check(saved.LogoUrl === 'https://img.example.org/p.png' && saved.LogoScene === 'campfire', 'P2a: a link is saved and the scene kept for later');
+
+  p.rowButton('Edit', 1).click();
+  check(p.$('edLogoModeLink').attrs['aria-pressed'] === 'true' && p.$('edLogo').value === 'https://img.example.org/p.png', 'P2a: a station with a link opens on Link');
+  p.$('edLogoModeScene').click();
+  p.$('btnEdOk').click();
+  await p.save();
+  saved = p.env.saved.Stations.find(s => s.Id === 'b');
+  check(saved.LogoUrl === '' && saved.LogoScene === 'campfire', 'P2a: back to the scene drops the link and keeps the scene');
+
+  p.rowButton('Edit', 0).click();
+  check(p.$('edLogoBox').style.display === '' && p.$('edLogoHelp').textContent.includes('idle') && thumbScene() === 'dj', 'P2a: a SUB/WAVE station shows the field, says when it shows, and its scene');
+  p.$('edLogoModeLink').click();
+  p.type('edLogo', 'https://img.example.org/s.png');
+  p.$('btnEdOk').click();
+  await p.save();
+  check(p.env.saved.Stations.find(s => s.Id === 'live').LogoUrl === 'https://img.example.org/s.png', 'P2a: a SUB/WAVE station keeps a logo link too');
+});
+
 scenario('add, edit, save', async () => {
   const p = await open();
   p.$('btnAdd').click();
@@ -291,7 +354,7 @@ scenario('add, edit, save', async () => {
   check(p.$('edName').value === '<b>Night</b>', 'name prefilled through value (no markup parsing)');
   check(p.$('edLines').textContent.includes('✓ SUB/WAVE detected'), 'probe lines rendered as text');
   check(p.$('edKind').textContent.includes('SUB/WAVE station (detected)'), 'kind shown from the probe');
-  check(p.$('edTaglineBox').style.display === '' && p.$('edLogoBox').style.display === 'none', 'SUB/WAVE: description shown, logo hidden');
+  check(p.$('edTaglineBox').style.display === '' && p.$('edLogoBox').style.display === '', 'SUB/WAVE: description shown, and the Logo field too (card P2a)');
   p.$('btnEdOk').click();
   check(p.rows().length === 4 && p.rows()[3].includes('not saved yet'), 'added row says not saved yet');
 
@@ -531,7 +594,7 @@ scenario('L5c help texts', async () => {
   has('SUB/WAVE stations: while someone plays one or has its station page open, the server keeps its item\'s description on the current track, DJ, show and what\'s next (most apps show it when the list is reopened), and the station page shows the live track; otherwise the server asks the station nothing and its item shows its own picture and text. Plain streams: while someone plays one, the server reads the title it sends every 15 seconds for the station page, each time a short extra listener on the station.', 'Show what\'s playing (L6: SUB/WAVE now playing and plain-stream titles, the extra listener)');
   has('Now playing</h3>', 'L6 the heading covers both kinds (L13: a heading inside Advanced)');
   has('<span>Show what\'s playing</span>', 'L6 the checkbox label');
-  has('Uses each track\'s cover as the station\'s picture. Without it, or when a track has no art, the Jellywave logo shows. The My Media tile shows the Jellywave banner.', 'Track cover art');
+  has('Uses each track\'s cover as the station\'s picture. Without it, or when a track has no art, the station\'s logo shows (its link, else its Finn scene). The My Media tile shows the Jellywave banner.', 'Track cover art');
   // Card U1: the repository URL is back, but only in the grey "Not installed" line (the help text stays short).
   check(flat.split('iamparadox.dev').length === 2 && flat.includes(': add the repository https://www.iamparadox.dev/jellyfin/plugins/manifest.json (Dashboard')
     && !flat.includes('2026-10-27') && !flat.includes('not in its catalog') && !/block list names/.test(flat),
@@ -676,7 +739,7 @@ scenario('L5c fix round: a green head turns yellow when the tail warns', async (
   checkHead(statusCell(p, 0), 'ok', 'in the tile', 'L5c fix plain stream with its own logo: green');
   // L10: AAC is relayed like everything else, so an AAC station's tail carries no warning and its head stays green.
   checkHead(statusCell(p, 1), 'ok', 'in the tile', 'L10 plain stream with AAC: green');
-  check(statusCell(p, 1).textContent === '✓ in the tile · Jellywave logo (no logo URL)', 'L10 plain stream with AAC text');
+  check(statusCell(p, 1).textContent === '✓ in the tile · Finn scene (no logo link)', 'L10 plain stream with AAC text');
   checkHead(statusCell(p, 2), 'ok', 'on air', 'L10 SUB/WAVE ok with AAC: green');
   check(statusCell(p, 2).textContent === '✓ on air · 12 s ago · image: logo', 'L10 SUB/WAVE with AAC text');
   checkHead(statusCell(p, 3), 'ok', 'on air', 'L5c fix SUB/WAVE ok with only the image suffix: green');
