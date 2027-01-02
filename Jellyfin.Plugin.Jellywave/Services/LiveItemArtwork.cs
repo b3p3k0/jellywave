@@ -51,10 +51,10 @@ public sealed class LiveItemArtwork
     /// Initializes a new instance of the <see cref="LiveItemArtwork"/> class. DI resolves this constructor.
     /// </summary>
     /// <param name="stationClient">The station client.</param>
-    /// <param name="providerManager">The provider manager that saves item images.</param>
+    /// <param name="images">Saves item images, keeping the replaced file until the item is saved (card C4).</param>
     /// <param name="logger">The logger.</param>
-    public LiveItemArtwork(StationClient stationClient, IProviderManager providerManager, ILogger<LiveItemArtwork> logger)
-        : this(stationClient, (item, stream, mime, ct) => providerManager.SaveImage(item, stream, mime, ImageType.Primary, null, ct), logger)
+    public LiveItemArtwork(StationClient stationClient, ItemImageSwap images, ILogger<LiveItemArtwork> logger)
+        : this(stationClient, images.SaveAsync, logger)
     {
     }
 

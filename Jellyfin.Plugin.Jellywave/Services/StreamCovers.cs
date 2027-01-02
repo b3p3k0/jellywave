@@ -40,10 +40,10 @@ public sealed class StreamCovers
 
     /// <summary>Initializes a new instance of the <see cref="StreamCovers"/> class. DI resolves this constructor.</summary>
     /// <param name="stationClient">The station client.</param>
-    /// <param name="providerManager">The provider manager that saves item images.</param>
+    /// <param name="images">Saves item images, keeping the replaced file until the item is saved (card C4).</param>
     /// <param name="logger">The logger.</param>
-    public StreamCovers(StationClient stationClient, IProviderManager providerManager, ILogger<StreamCovers> logger)
-        : this(stationClient, (item, stream, mime, ct) => providerManager.SaveImage(item, stream, mime, ImageType.Primary, null, ct), logger, TimeProvider.System)
+    public StreamCovers(StationClient stationClient, ItemImageSwap images, ILogger<StreamCovers> logger)
+        : this(stationClient, images.SaveAsync, logger, TimeProvider.System)
     {
     }
 

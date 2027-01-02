@@ -95,6 +95,9 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     private readonly PollerHealth _health;
     private readonly ScheduleCache _schedule;
     private readonly ThemeCache? _themes;
+
+    /// <summary>Deletes replaced picture files once the item is saved (card C4); null in tests that do not need it.</summary>
+    private readonly ItemImageSwap? _images;
     private readonly ILibraryManager _libraryManager;
     private readonly IServerApplicationHost _applicationHost;
     private readonly Func<PluginConfiguration?> _configuration;
@@ -132,6 +135,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// <param name="titles">The plain streams' sampled titles.</param>
     /// <param name="covers">The plain streams' track covers.</param>
     /// <param name="themes">The SUB/WAVE stations' themes, for station colours; null leaves them out (tests).</param>
+    /// <param name="images">Deletes the picture files the items' new pictures replaced, once the items are saved (card C4).</param>
     public NowPlayingService(
         StationClient stationClient,
         NowPlayingState state,
@@ -146,8 +150,9 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         StationDemand demand,
         StationTitles titles,
         StreamCovers covers,
-        ThemeCache themes)
-        : this(stationClient, state, artwork, logos, finder, health, schedule, libraryManager, applicationHost, logger, () => Plugin.Instance?.Configuration, TimeProvider.System, demand, titles, covers, themes)
+        ThemeCache themes,
+        ItemImageSwap images)
+        : this(stationClient, state, artwork, logos, finder, health, schedule, libraryManager, applicationHost, logger, () => Plugin.Instance?.Configuration, TimeProvider.System, demand, titles, covers, themes, images)
     {
     }
 
@@ -235,6 +240,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
     /// <param name="titles">The plain streams' sampled titles.</param>
     /// <param name="covers">The plain streams' track covers.</param>
     /// <param name="themes">The SUB/WAVE stations' themes, for station colours; null leaves them out (tests).</param>
+    /// <param name="images">Deletes replaced picture files after the item is saved; null deletes nothing (tests).</param>
     internal NowPlayingService(
         StationClient stationClient,
         NowPlayingState state,
@@ -251,8 +257,10 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         StationDemand demand,
         StationTitles? titles = null,
         StreamCovers? covers = null,
-        ThemeCache? themes = null)
+        ThemeCache? themes = null,
+        ItemImageSwap? images = null)
     {
+        _images = images;
         _titles = titles;
         _covers = covers;
         _themes = themes;
@@ -962,6 +970,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         }
 
         await _libraryManager.UpdateItemAsync(item, channel, updateType, cancellationToken).ConfigureAwait(false);
+        _images?.DeleteReplaced(item);
         if (overviewChanged)
         {
             // Information on purpose: one line per track change is the runtime evidence that the poller works.
@@ -1066,6 +1075,7 @@ public sealed class NowPlayingService : IHostedService, IDisposable
         if (updateType != ItemUpdateType.None)
         {
             await _libraryManager.UpdateItemAsync(item, channel, updateType, cancellationToken).ConfigureAwait(false);
+            _images?.DeleteReplaced(item);
         }
     }
 
