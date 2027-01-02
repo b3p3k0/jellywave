@@ -69,10 +69,10 @@ public sealed class StationLogos
     /// Initializes a new instance of the <see cref="StationLogos"/> class. DI resolves this constructor.
     /// </summary>
     /// <param name="stationClient">The station client.</param>
-    /// <param name="providerManager">The provider manager that saves item images.</param>
+    /// <param name="images">Saves item images, keeping the replaced file until the item is saved (card C4).</param>
     /// <param name="logger">The logger.</param>
-    public StationLogos(StationClient stationClient, IProviderManager providerManager, ILogger<StationLogos> logger)
-        : this(stationClient, (item, stream, mime, ct) => providerManager.SaveImage(item, stream, mime, ImageType.Primary, null, ct), logger, TimeProvider.System)
+    public StationLogos(StationClient stationClient, ItemImageSwap images, ILogger<StationLogos> logger)
+        : this(stationClient, images.SaveAsync, logger, TimeProvider.System)
     {
     }
 
