@@ -395,6 +395,12 @@ Advanced.
 **The old tile is still listed.** Run "Refresh Channels" (Dashboard → Scheduled Tasks, under "Internet
 Channels"), or wait for its daily run.
 
+**The Live panel still says "Not checked yet" after a restart.** The station page check runs at every start. If it
+never runs, someone probably removed its trigger in Dashboard → Scheduled Tasks on an older version. The task is
+hidden now, so remove the saved trigger instead: delete `ScheduledTasks/ee0dc3e0-8bc1-d33d-7487-f055cf36d7e1.js` in
+Jellyfin's configuration folder (`/etc/jellyfin` on Debian and Ubuntu, `/config/config` in the official Docker
+image), then restart.
+
 **"✕ left out of the tile: …".** The server refuses that station (a duplicate id, a URL it doesn't allow); the
 reason follows. Other stations are unaffected.
 

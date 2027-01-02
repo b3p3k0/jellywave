@@ -9,12 +9,13 @@ namespace Jellyfin.Plugin.Jellywave.Tests;
 /// <summary>
 /// HI, card T1: Jellywave's startup tasks run at every start but stay out of Dashboard → Scheduled Tasks. Hidden is a
 /// listing flag only; a disabled task would not run (Jellyfin 12.4 ScheduledTaskWorker skips !IsEnabled), so both must
-/// stay enabled. Every IScheduledTask in the plugin is covered, so a new one has to choose.
+/// stay enabled. Every IScheduledTask in the plugin must declare it, so a new one has to choose. WebUiStartupTask's values
+/// are checked here; TileImageStartupTask's in TileImageRefreshTests (it needs that file's fakes to be built).
 /// </summary>
 public class StartupTaskVisibilityTests
 {
     [Fact]
-    public void Every_plugin_task_is_hidden_enabled_and_runs_at_startup()
+    public void Every_plugin_task_declares_its_visibility_and_the_station_page_task_is_hidden()
     {
         var tasks = typeof(Plugin).Assembly.GetTypes()
             .Where(t => typeof(IScheduledTask).IsAssignableFrom(t) && !t.IsAbstract)

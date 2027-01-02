@@ -4090,3 +4090,12 @@ MI. Track: full process (plugin behaviour at startup, writes into Jellyfin's met
   - 8100: both tasks ran at startup (the station page registered with File Transformation 3.0.3.0, and the tile check
     completed). `GET /ScheduledTasks` marks both hidden, `?isHidden=false` leaves them out, and the real Scheduled
     Tasks page has no Jellywave section.
+- **RA re-check of fbf7f1e (fresh agent, 2027-01-02): accept with nits.**
+  - Suggested 1: a trigger an admin removed on an older version is saved in `ScheduledTasks/<task id>.js` and wins
+    over the defaults (`ScheduledTaskWorker.LoadTriggerSettings`). With the task hidden, no UI can restore it.
+  - MI took option (a), a GUIDE Troubleshooting entry naming the station page task's file
+    (`ee0dc3e0-8bc1-d33d-7487-f055cf36d7e1.js`, id read from 8100). The config folders were checked on the Docker
+    image (`/config/config`) and the test host (`/etc/jellyfin`). Reproduced on 8100: with `[]` saved the station
+    page check did not run; after deleting the file it registered again.
+  - Nits: the DESIGN paragraph was split and now names its section; the visibility test's name and summary say what
+    it covers.
