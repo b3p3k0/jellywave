@@ -649,7 +649,9 @@ Plain streams' items get their Primary image from `StationLogos`, which the poll
 plain stream (also while now playing is off); every SUB/WAVE item gets its track cover from `LiveItemArtwork` since card
 L4, and since card P2a its own picture from `StationLogos` whenever there is no cover (idle, no art, cover art off,
 unreachable): `LiveItemArtwork.ApplyAsync` only records `LogoKey` then, and the poller asks `StationLogos`. A saved cover
-makes the poller `Forget` the station in `StationLogos`, so its picture is saved again when the cover goes. Both kinds
+makes the poller `Forget` the station in `StationLogos`, so its picture is saved again when the cover goes. The station's
+picture is prepared (a link downloaded) before the item that is written is read, and the item is read again after a
+download, as for a plain stream, so a channel refresh during the download is never written over. Both kinds
 follow the rules below; "the Finn scene" is the station's `LogoScene` (see "Finn scenes"). The poller also resets a stream's overview to the default text, since Jellyfin applies
 a channel item's overview only when it creates it (an id that was a SUB/WAVE station would keep its last line):
 

@@ -4323,3 +4323,27 @@ The harness covers the upload flow and the error text.
     different scenes in one save. The four plain streams kept their links. The idle SUB/WAVE demo's picture is now
     byte for byte `finn-synth.jpg`, and its old `poster.png` is gone (card C4's delete). The real settings page matches
     mockup A for adding, a link (KEXP) and a SUB/WAVE station (screenshots `real-*.png` beside the mockup).
+- **P2a RA (separate agent, Charter and Review SOP loaded in full, 2027-01-02): revise, three Required items.** It
+  checked the upgrade paths, the page logic and the poller's memory, and ran 11 mutations (9 caught).
+  - R1: the SUB/WAVE path downloaded a link while holding an item read before the download, and then wrote that
+    stale copy. Fixed as in the plain-stream path: the logo is prepared first, and the item is read again after a
+    download.
+  - R2: the headline behaviour had no poller test, and two mutations survived (no `SaveFailed` on the SUB/WAVE path;
+    the SUB/WAVE path ignoring the link). Added three poller tests: the link's bytes, with one extra item read against
+    a control; a failing link giving the scene; a failed save not downloaded again. `PluginWiringTests` now asserts the
+    upgrade keeps the XCSB link and gives it a scene. All three mutations, plus "no read after the download", now fail
+    a test.
+  - R3, **deviation 4**: the Scenes route is anonymous, where the plan said "admin route". An `<img>` cannot send the
+    session token. The route answers only the nine exact names (404 otherwise) from embedded resources, with a
+    one-day cache, like `ui.js` and `ui.css`. The RA agrees. For HI to confirm with the PR.
+  - S1: the link preview loaded every half-typed address. It now previews on `change` (Enter or leaving the field),
+    with harness checks.
+  - Queued, not in this card:
+    - S2: the station list shows no logo status for a SUB/WAVE station's link (a failing link shows only in the log).
+    - S3: some poller tests assert only the JPEG type, where a bytes check would be sharper; the new byte-level tests
+      cover the key cases.
+  - Nits: the stale "embedded logo" wording is fixed. An unknown scene name is replaced silently, not with the warning
+    line the plan named (recorded here). A failed preview stays failed until the URL changes (accepted).
+  - Build 0 warnings, 1714 of 1714 tests, page harness 774, station page 769.
+- **P2a accepted by MI, 2027-01-02.** Next: the test host deploy and the Do / Look at / Expected table (HI), the PR text
+  with deviation 4 for HI's approval, then push and merge (HI).
